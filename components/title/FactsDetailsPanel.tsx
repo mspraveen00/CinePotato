@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { TitleDetail } from '@/types/title';
 import { IMDbIcon, TMDBLogo, RottenTomatoesIcon, MetacriticIcon } from '@/components/user/RatingIcons';
+import AwardsList from '@/components/title/AwardsList';
 
 interface FactsDetailsPanelProps {
     titleDetail: TitleDetail;
@@ -334,59 +335,7 @@ export default function FactsDetailsPanel({ titleDetail }: FactsDetailsPanelProp
                     )}
 
                     {awardsList && awardsList.length > 0 && (
-                        <div className="space-y-1.5 pt-1 border-t border-amber-500/15">
-                            {awardsList.slice(0, 5).map((item, idx) => (
-                                <div key={`${item.status}-${item.name}-${idx}`} className="flex items-start gap-2 text-xs">
-                                    <span
-                                        className={`mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-semibold uppercase flex-shrink-0 ${
-                                            item.status === 'won'
-                                                ? 'bg-amber-400/20 text-amber-300 border border-amber-400/30'
-                                                : 'bg-neutral-800/90 text-neutral-400 border border-neutral-700/60'
-                                        }`}
-                                    >
-                                        {item.status === 'won' ? 'Won' : 'Nom'}
-                                    </span>
-                                    <span className="text-neutral-200 leading-snug">
-                                        {item.name}
-                                        {item.year && (
-                                            <span className="text-neutral-500 ml-1">({item.year})</span>
-                                        )}
-                                    </span>
-                                </div>
-                            ))}
-
-                            {awardsList.length > 5 && (
-                                <details className="group pt-1">
-                                    <summary className="text-[11px] font-medium text-amber-300/80 hover:text-amber-200 cursor-pointer select-none list-none">
-                                        <span className="group-open:hidden">
-                                            Show {awardsList.length - 5} more awards...
-                                        </span>
-                                        <span className="hidden group-open:inline">Show fewer</span>
-                                    </summary>
-                                    <div className="space-y-1.5 mt-2">
-                                        {awardsList.slice(5).map((item, idx) => (
-                                            <div key={`${item.status}-${item.name}-more-${idx}`} className="flex items-start gap-2 text-xs">
-                                                <span
-                                                    className={`mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-semibold uppercase flex-shrink-0 ${
-                                                        item.status === 'won'
-                                                            ? 'bg-amber-400/20 text-amber-300 border border-amber-400/30'
-                                                            : 'bg-neutral-800/90 text-neutral-400 border border-neutral-700/60'
-                                                    }`}
-                                                >
-                                                    {item.status === 'won' ? 'Won' : 'Nom'}
-                                                </span>
-                                                <span className="text-neutral-200 leading-snug">
-                                                    {item.name}
-                                                    {item.year && (
-                                                        <span className="text-neutral-500 ml-1">({item.year})</span>
-                                                    )}
-                                                </span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </details>
-                            )}
-                        </div>
+                        <AwardsList awards={awardsList} />
                     )}
                 </div>
             )}
