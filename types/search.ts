@@ -1,5 +1,7 @@
 export type MediaType = 'movie' | 'tv' | 'game' | 'person' | 'episode' | 'franchise';
 
+export type SearchCategory = 'all' | 'movie' | 'tv' | 'game' | 'person';
+
 export interface FilterOption {
     label: string;
     value: string;

@@ -8,12 +8,15 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const tab = (searchParams.get('tab') as TrailerTabKey) || 'popular';
     const typeParam = searchParams.get('type') || searchParams.get('mediaType') || 'movie';
-    const mediaType: 'movie' | 'tv' = typeParam === 'tv' ? 'tv' : 'movie';
+    const mediaType: 'all' | 'movie' | 'tv' =
+        typeParam === 'all' ? 'all' : typeParam === 'tv' ? 'tv' : 'movie';
 
+    const validAllTabs: TrailerTabKey[] = ['popular', 'streaming', 'on_tv', 'for_rent', 'in_theaters'];
     const validMovieTabs: TrailerTabKey[] = ['popular', 'in_theaters', 'streaming'];
     const validTVTabs: TrailerTabKey[] = ['popular', 'streaming', 'on_tv'];
 
-    const allowedTabs = mediaType === 'tv' ? validTVTabs : validMovieTabs;
+    const allowedTabs =
+        mediaType === 'all' ? validAllTabs : mediaType === 'tv' ? validTVTabs : validMovieTabs;
     const activeTab = allowedTabs.includes(tab) ? tab : 'popular';
 
     try {

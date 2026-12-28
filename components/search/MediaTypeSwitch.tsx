@@ -1,22 +1,24 @@
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
-import { MediaType } from '@/types/search';
-import { Film, Tv, Gamepad2, User, Clapperboard, Layers } from 'lucide-react';
+import { SearchCategory } from '@/types/search';
+import { Film, Tv, Gamepad2, User, Layers, type LucideIcon } from 'lucide-react';
 
 interface MediaTypeSwitchProps {
-    activeType: MediaType;
-    onChange: (type: MediaType) => void;
+    activeType: SearchCategory;
+    onChange: (type: SearchCategory) => void;
     isAdvanced: boolean;
 }
 
-const QUICK_SEARCH_TYPES: { type: MediaType; label: string; icon: any }[] = [
+const QUICK_SEARCH_TYPES: { type: SearchCategory; label: string; icon: LucideIcon }[] = [
+    { type: 'all', label: 'All', icon: Layers },
     { type: 'movie', label: 'Movies', icon: Film },
     { type: 'tv', label: 'TV Series', icon: Tv },
     { type: 'game', label: 'Games', icon: Gamepad2 },
     { type: 'person', label: 'People', icon: User },
 ];
 
-const ADVANCED_SEARCH_TYPES: { type: MediaType; label: string; icon: any }[] = [
+const ADVANCED_SEARCH_TYPES: { type: SearchCategory; label: string; icon: LucideIcon }[] = [
+    { type: 'all', label: 'All', icon: Layers },
     { type: 'movie', label: 'Movies', icon: Film },
     { type: 'tv', label: 'TV Series', icon: Tv },
     { type: 'game', label: 'Games', icon: Gamepad2 },
@@ -27,15 +29,18 @@ export function MediaTypeSwitch({ activeType, onChange, isAdvanced }: MediaTypeS
 
     return (
         <div className="flex justify-center w-full">
-            <div className="bg-neutral-900/80 backdrop-blur-xl border border-white/5 p-1 rounded-full flex gap-1 relative overflow-hidden shadow-lg">
+            <div className="bg-neutral-900/80 backdrop-blur-xl border border-white/5 p-1 rounded-full flex gap-1 relative overflow-hidden shadow-lg max-w-full">
                 {types.map((item) => {
                     const isActive = activeType === item.type;
                     return (
                         <button
+                            type="button"
                             key={item.type}
                             onClick={() => onChange(item.type)}
+                            aria-label={item.label}
+                            title={item.label}
                             className={cn(
-                                "relative z-10 flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all duration-300",
+                                "relative z-10 flex items-center gap-2 px-3 sm:px-4 py-2 rounded-full text-sm font-medium transition-all duration-300 whitespace-nowrap",
                                 isActive ? "text-white shadow-sm" : "text-neutral-400 hover:text-neutral-200"
                             )}
                         >

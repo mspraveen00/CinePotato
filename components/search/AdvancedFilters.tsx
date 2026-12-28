@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { SearchFilters, MediaType, SearchMetadata } from '@/types/search';
+import { SearchFilters, SearchCategory, SearchMetadata } from '@/types/search';
 import { RatingSlider } from './RatingSlider';
 import { FilterChips } from './FilterChips';
 import { SearchableMultiSelect } from './SearchableMultiSelect';
@@ -12,7 +12,7 @@ interface AdvancedFiltersProps {
     onChange: (filters: SearchFilters) => void;
     onReset: () => void;
     onApply: () => void;
-    activeMediaType: MediaType;
+    activeMediaType: SearchCategory;
     metadata: SearchMetadata | null;
     isMetadataLoading?: boolean;
 }
@@ -197,6 +197,7 @@ export function AdvancedFilters({
         onChange({ ...filters, [key]: value });
     };
 
+    const isAll = activeMediaType === 'all';
     const isGame = activeMediaType === 'game';
     const isTV = activeMediaType === 'tv';
     const isMovie = activeMediaType === 'movie';
@@ -264,8 +265,20 @@ export function AdvancedFilters({
     const genreOptions = useMemo(() => {
         if (isGame) return metadata?.gameGenres?.length ? metadata.gameGenres : FALLBACK_GAME_GENRES;
         if (isTV) return metadata?.tvGenres?.length ? metadata.tvGenres : FALLBACK_TV_GENRES;
+        if (isAll) {
+            const movieGenres = metadata?.movieGenres?.length ? metadata.movieGenres : FALLBACK_MOVIE_GENRES;
+            const tvGenres = metadata?.tvGenres?.length ? metadata.tvGenres : FALLBACK_TV_GENRES;
+            const seen = new Set<number>();
+            const merged: { label: string; value: number }[] = [];
+            for (const g of [...movieGenres, ...tvGenres]) {
+                if (seen.has(g.value)) continue;
+                seen.add(g.value);
+                merged.push(g);
+            }
+            return merged.sort((a, b) => a.label.localeCompare(b.label));
+        }
         return metadata?.movieGenres?.length ? metadata.movieGenres : FALLBACK_MOVIE_GENRES;
-    }, [isGame, isTV, metadata]);
+    }, [isAll, isGame, isTV, metadata]);
 
     const languageOptions = metadata?.languages?.length ? metadata.languages : FALLBACK_LANGUAGES;
     const countryOptions = metadata?.countries?.length ? metadata.countries : FALLBACK_COUNTRIES;
@@ -302,7 +315,7 @@ export function AdvancedFilters({
                 <div>
                     <h2 className="text-lg sm:text-xl font-semibold text-white">Advanced Search</h2>
                     <p className="text-xs text-neutral-400 mt-0.5">
-                        Filter the full {isGame ? 'IGDB game' : isTV ? 'TMDB TV' : 'TMDB movie'} catalog — with or without a title query.
+                        Filter the full {isAll ? 'movies & TV series' : isGame ? 'IGDB game' : isTV ? 'TMDB TV' : 'TMDB movie'} catalog — with or without a title query.
                     </p>
                 </div>
                 <button

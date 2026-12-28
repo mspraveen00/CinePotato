@@ -4,14 +4,14 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Play, MoreHorizontal, ChevronLeft, ChevronRight, Bookmark, Heart, ExternalLink, Share2, Check } from 'lucide-react';
-import { TrailerItem, TrailerTabKey, MOVIE_TRAILER_TABS, TV_TRAILER_TABS } from '@/types/trailers';
+import { TrailerItem, TrailerTabKey, ALL_TRAILER_TABS, MOVIE_TRAILER_TABS, TV_TRAILER_TABS } from '@/types/trailers';
 import TrailerModal from '@/components/title/TrailerModal';
 import { useUserLists } from '@/lib/store/user-lists-store';
 import { cn } from '@/lib/utils';
 
 interface LatestTrailersProps {
     initialTrailers?: TrailerItem[];
-    mediaType?: 'movie' | 'tv';
+    mediaType?: 'all' | 'movie' | 'tv';
     initialTab?: TrailerTabKey;
     className?: string;
 }
@@ -22,7 +22,12 @@ export function LatestTrailers({
     initialTab = 'popular',
     className,
 }: LatestTrailersProps) {
-    const tabs = mediaType === 'tv' ? TV_TRAILER_TABS : MOVIE_TRAILER_TABS;
+    const tabs =
+        mediaType === 'all'
+            ? ALL_TRAILER_TABS
+            : mediaType === 'tv'
+              ? TV_TRAILER_TABS
+              : MOVIE_TRAILER_TABS;
 
     const [activeTab, setActiveTab] = useState<TrailerTabKey>(initialTab);
     const [tabData, setTabData] = useState<Record<string, TrailerItem[]>>({
@@ -148,7 +153,8 @@ export function LatestTrailers({
         e.stopPropagation();
         const url = `${window.location.origin}/${item.mediaType}/${item.id}`;
         navigator.clipboard.writeText(url);
-        setCopiedId(item.id);
+        const itemKey = `${item.mediaType}-${item.id}`;
+        setCopiedId(itemKey);
         setTimeout(() => setCopiedId(null), 2000);
         setActiveMenuId(null);
     };
@@ -248,9 +254,11 @@ export function LatestTrailers({
                                 </div>
                             ))
                         ) : currentItems.length > 0 ? (
-                            currentItems.map((item) => (
+                            currentItems.map((item) => {
+                                const itemKey = `${item.mediaType}-${item.id}`;
+                                return (
                                 <div
-                                    key={item.id}
+                                    key={itemKey}
                                     onMouseEnter={() => setHoveredTrailer(item)}
                                     className="snap-start w-[280px] md:w-[330px] flex-shrink-0 flex flex-col group/card cursor-pointer"
                                     onClick={() => handlePlayTrailer(item)}
@@ -282,7 +290,7 @@ export function LatestTrailers({
                                             <button
                                                 onClick={(e) => {
                                                     e.stopPropagation();
-                                                    setActiveMenuId(activeMenuId === item.id ? null : item.id);
+                                                    setActiveMenuId(activeMenuId === itemKey ? null : itemKey);
                                                 }}
                                                 className="w-8 h-8 rounded-full bg-black/60 hover:bg-neutral-800 text-neutral-300 hover:text-white flex items-center justify-center transition-colors shadow-md backdrop-blur-sm border border-white/10 cursor-pointer"
                                                 title="More options"
@@ -292,7 +300,7 @@ export function LatestTrailers({
 
                                             {/* Dropdown Menu */}
                                             <AnimatePresence>
-                                                {activeMenuId === item.id && (
+                                                {activeMenuId === itemKey && (
                                                     <motion.div
                                                         ref={menuRef}
                                                         initial={{ opacity: 0, scale: 0.95, y: -4 }}
@@ -343,7 +351,7 @@ export function LatestTrailers({
                                                             onClick={(e) => handleCopyLink(e, item)}
                                                             className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs md:text-sm text-neutral-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
                                                         >
-                                                            {copiedId === item.id ? (
+                                                            {copiedId === itemKey ? (
                                                                 <>
                                                                     <Check size={14} className="text-emerald-400" />
                                                                     <span className="text-emerald-400">Copied Link!</span>
@@ -371,7 +379,8 @@ export function LatestTrailers({
                                         </p>
                                     </div>
                                 </div>
-                            ))
+                                );
+                            })
                         ) : (
                             <div className="py-12 text-center w-full text-neutral-400 text-sm">
                                 No trailers available in this category at the moment.

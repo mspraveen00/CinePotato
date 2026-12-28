@@ -5,10 +5,23 @@ import { getExploreMovies } from "@/lib/services/movie-service"
 import { getExploreTVs } from "@/lib/services/tv-service"
 import { getExploreGames } from "@/lib/services/game-search-service"
 import { getLatestTrailers } from "@/lib/services/trailer-service"
+import {
+    getTMDBTrendingAll,
+    getTMDBWhatsPopular,
+} from "@/lib/services/explore-home-service"
 
 export default async function ExplorePage() {
-    // Fetch data for all shelves and latest trailers for both movies & series in parallel
-    const [movieShelvesData, tvShelvesData, gameShelvesData, initialMovieTrailers, initialTVTrailers] = await Promise.all([
+    // Fetch data for all shelves, mixed TMDB home sections, and latest trailers in parallel
+    const [
+        movieShelvesData,
+        tvShelvesData,
+        gameShelvesData,
+        initialMovieTrailers,
+        initialTVTrailers,
+        initialAllTrailers,
+        initialTrendingAll,
+        initialPopularAll,
+    ] = await Promise.all([
         Promise.all(MOVIE_SHELVES.map(async shelf => ({
             ...shelf,
             items: await getExploreMovies(shelf.id)
@@ -22,7 +35,10 @@ export default async function ExplorePage() {
             items: await getExploreGames(shelf.id)
         }))),
         getLatestTrailers('popular', 'movie'),
-        getLatestTrailers('popular', 'tv')
+        getLatestTrailers('popular', 'tv'),
+        getLatestTrailers('popular', 'all'),
+        getTMDBTrendingAll('day'),
+        getTMDBWhatsPopular('streaming'),
     ]);
 
     return (
@@ -34,6 +50,9 @@ export default async function ExplorePage() {
                     games={gameShelvesData} 
                     initialMovieTrailers={initialMovieTrailers}
                     initialTVTrailers={initialTVTrailers}
+                    initialAllTrailers={initialAllTrailers}
+                    initialTrendingAll={initialTrendingAll}
+                    initialPopularAll={initialPopularAll}
                 />
             </React.Suspense>
         </div>

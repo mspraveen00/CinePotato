@@ -9,6 +9,11 @@ interface TMDBRawItem {
     backdrop_path?: string | null;
     poster_path?: string | null;
     media_type?: string;
+    popularity?: number;
+}
+
+interface TaggedTMDBItem extends TMDBRawItem {
+    resolvedMediaType: 'movie' | 'tv';
 }
 
 interface TMDBRawListResponse {
@@ -41,21 +46,68 @@ const TV_ENDPOINTS: Record<string, string> = {
     on_tv: '/tv/on_the_air?watch_region=US&sort_by=popularity.desc',
 };
 
+async function fetchTrailerCandidates(
+    tab: TrailerTabKey,
+    mediaType: 'all' | 'movie' | 'tv'
+): Promise<TaggedTMDBItem[]> {
+    if (mediaType === 'all') {
+        if (tab === 'popular') {
+            const data = await fetchTMDB<TMDBRawListResponse>('/trending/all/day');
+            return (data.results || [])
+                .filter((item) => item.media_type === 'movie' || item.media_type === 'tv')
+                .map((item) => ({
+                    ...item,
+                    resolvedMediaType: item.media_type === 'tv' ? 'tv' : 'movie',
+                }));
+        }
+
+        if (tab === 'streaming') {
+            const [movies, tv] = await Promise.all([
+                fetchTMDB<TMDBRawListResponse>(MOVIE_ENDPOINTS.streaming).catch(() => ({ results: [] })),
+                fetchTMDB<TMDBRawListResponse>(TV_ENDPOINTS.streaming).catch(() => ({ results: [] })),
+            ]);
+            const combined: TaggedTMDBItem[] = [
+                ...(movies.results || []).map((item) => ({ ...item, resolvedMediaType: 'movie' as const })),
+                ...(tv.results || []).map((item) => ({ ...item, resolvedMediaType: 'tv' as const })),
+            ];
+            combined.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+            return combined;
+        }
+
+        if (tab === 'on_tv') {
+            const data = await fetchTMDB<TMDBRawListResponse>(TV_ENDPOINTS.on_tv);
+            return (data.results || []).map((item) => ({ ...item, resolvedMediaType: 'tv' }));
+        }
+
+        if (tab === 'for_rent') {
+            const data = await fetchTMDB<TMDBRawListResponse>(
+                '/discover/movie?watch_region=US&with_watch_monetization_types=rent&sort_by=popularity.desc'
+            );
+            return (data.results || []).map((item) => ({ ...item, resolvedMediaType: 'movie' }));
+        }
+
+        // in_theaters
+        const data = await fetchTMDB<TMDBRawListResponse>(MOVIE_ENDPOINTS.in_theaters);
+        return (data.results || []).map((item) => ({ ...item, resolvedMediaType: 'movie' }));
+    }
+
+    const endpointMap = mediaType === 'tv' ? TV_ENDPOINTS : MOVIE_ENDPOINTS;
+    const endpoint = endpointMap[tab] || endpointMap.popular;
+    const data = await fetchTMDB<TMDBRawListResponse>(endpoint);
+    return (data.results || []).map((item) => ({ ...item, resolvedMediaType: mediaType }));
+}
+
 export async function getLatestTrailers(
     tab: TrailerTabKey = 'popular',
-    mediaType: 'movie' | 'tv' = 'movie',
+    mediaType: 'all' | 'movie' | 'tv' = 'movie',
     limit = 12
 ): Promise<TrailerItem[]> {
     try {
-        const endpointMap = mediaType === 'tv' ? TV_ENDPOINTS : MOVIE_ENDPOINTS;
-        const endpoint = endpointMap[tab] || endpointMap.popular;
-
-        const data = await fetchTMDB<TMDBRawListResponse>(endpoint);
-        const rawItems = (data.results || []).slice(0, 16);
+        const rawItems = (await fetchTrailerCandidates(tab, mediaType)).slice(0, 16);
 
         const trailerItemsWithNulls = await Promise.all(
             rawItems.map(async (item): Promise<TrailerItem | null> => {
-                const itemMediaType = mediaType;
+                const itemMediaType = item.resolvedMediaType;
 
                 try {
                     const videoData = await fetchTMDB<TMDBVideosResponse>(`/${itemMediaType}/${item.id}/videos`);

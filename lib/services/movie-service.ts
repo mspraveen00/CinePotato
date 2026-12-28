@@ -315,9 +315,9 @@ export async function getMovieDetail(id: string): Promise<TitleDetail | null> {
 
         const omdbPromise = movie.imdb_id
             ? fetchOMDb<any>({ i: movie.imdb_id, tomatoes: 'true' }).catch((error) => {
-                  console.error(`Failed to fetch OMDb ratings for IMDb ID ${movie.imdb_id}:`, error);
-                  return null;
-              })
+                console.error(`Failed to fetch OMDb ratings for IMDb ID ${movie.imdb_id}:`, error);
+                return null;
+            })
             : Promise.resolve(null);
 
         const wikidataPromise = fetchWikidataAwards(movie.external_ids?.wikidata_id);
@@ -566,8 +566,7 @@ interface TMDBListResponse {
 export async function getExploreMovies(shelfId: string, limit: number = 10): Promise<ExploreItem[]> {
     const useMock = process.env.USE_MOCK === 'true';
 
-    // We keep best_picture as mock for now as requested
-    if (useMock || shelfId === 'best_picture') {
+    if (useMock) {
         return generateMockItems(limit, "movies");
     }
 

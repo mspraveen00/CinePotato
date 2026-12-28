@@ -390,14 +390,6 @@ export async function getExploreGames(shelfId: string, limit: number = 10): Prom
                     limit ${limit};
                 `;
                 break;
-            case 'best_selling_games':
-                queryBody = `
-                    fields name, cover.image_id, first_release_date, total_rating;
-                    where follows != null;
-                    sort follows desc;
-                    limit ${limit};
-                `;
-                break;
             case 'award_winning_games':
                 queryBody = `
                     fields name, cover.image_id, first_release_date, total_rating;

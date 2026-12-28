@@ -401,9 +401,9 @@ export async function getTVDetail(id: string): Promise<TitleDetail | null> {
 
         const omdbPromise = tv.external_ids?.imdb_id
             ? fetchOMDb<any>({ i: tv.external_ids.imdb_id, tomatoes: 'true' }).catch((error) => {
-                  console.error(`Failed to fetch OMDb ratings for IMDb ID ${tv.external_ids.imdb_id}:`, error);
-                  return null;
-              })
+                console.error(`Failed to fetch OMDb ratings for IMDb ID ${tv.external_ids.imdb_id}:`, error);
+                return null;
+            })
             : Promise.resolve(null);
 
         const wikidataPromise = fetchWikidataAwards(tv.external_ids?.wikidata_id);
@@ -620,8 +620,7 @@ interface TMDBListResponse {
 export async function getExploreTVs(shelfId: string, limit: number = 10): Promise<ExploreItem[]> {
     const useMock = process.env.USE_MOCK === 'true';
 
-    // We keep emmy_winners as mock for now
-    if (useMock || shelfId === 'emmy_winners') {
+    if (useMock) {
         return generateMockItems(limit, 'tv');
     }
 

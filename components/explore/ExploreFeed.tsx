@@ -3,18 +3,44 @@
 import * as React from "react"
 import { MediaSwitcher } from "./MediaSwitcher"
 import { ContentShelf } from "./ContentShelf"
+import { TMDBHomeShelf, ShelfTabOption } from "./TMDBHomeShelf"
 import { LetterboxdSection } from "./LetterboxdSection"
 import { LatestTrailers } from "./LatestTrailers"
-import { ShelfType, ShelfConfig, ExploreItem } from "@/lib/constants/explore"
+import {
+    ExploreTab,
+    ShelfType,
+    ShelfConfig,
+    ExploreItem,
+    MixedExploreItem,
+} from "@/lib/constants/explore"
 import { TrailerItem } from "@/types/trailers"
 import { useSearchParams, useRouter, usePathname } from "next/navigation"
 
+type ShelfWithItems = ShelfConfig & { items: ExploreItem[] }
+
+const VALID_EXPLORE_TABS: ExploreTab[] = ["all", "movies", "tv", "games"]
+
+const TRENDING_TABS: ShelfTabOption[] = [
+    { key: "day", label: "Today" },
+    { key: "week", label: "This Week" },
+]
+
+const POPULAR_TABS: ShelfTabOption[] = [
+    { key: "streaming", label: "Streaming" },
+    { key: "on_tv", label: "On TV" },
+    { key: "for_rent", label: "For Rent" },
+    { key: "in_theaters", label: "In Theaters" },
+]
+
 interface ExploreFeedProps {
-    movies: (ShelfConfig & { items: ExploreItem[] })[]
-    tv: (ShelfConfig & { items: ExploreItem[] })[]
-    games: (ShelfConfig & { items: ExploreItem[] })[]
+    movies: ShelfWithItems[]
+    tv: ShelfWithItems[]
+    games: ShelfWithItems[]
     initialMovieTrailers?: TrailerItem[]
     initialTVTrailers?: TrailerItem[]
+    initialAllTrailers?: TrailerItem[]
+    initialTrendingAll?: MixedExploreItem[]
+    initialPopularAll?: MixedExploreItem[]
 }
 
 export function ExploreFeed({
@@ -22,61 +48,102 @@ export function ExploreFeed({
     tv,
     games,
     initialMovieTrailers = [],
-    initialTVTrailers = []
+    initialTVTrailers = [],
+    initialAllTrailers = [],
+    initialTrendingAll = [],
+    initialPopularAll = [],
 }: ExploreFeedProps) {
     const searchParams = useSearchParams()
     const router = useRouter()
     const pathname = usePathname()
 
-    const activeType = (searchParams.get("type") as ShelfType) || "movies"
+    const typeParam = searchParams.get("type") as ExploreTab | null
+    const activeType: ExploreTab =
+        typeParam && VALID_EXPLORE_TABS.includes(typeParam) ? typeParam : "all"
 
-    const setActiveType = React.useCallback((newType: ShelfType) => {
+    const setActiveType = React.useCallback((newType: ExploreTab) => {
         const params = new URLSearchParams(searchParams.toString())
-        if (newType === "movies") {
+        if (newType === "all") {
             params.delete("type")
         } else {
             params.set("type", newType)
         }
-        router.replace(`${pathname}?${params.toString()}`, { scroll: false })
+        const qs = params.toString()
+        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
     }, [pathname, router, searchParams])
 
-    const currentData = activeType === "movies" ? movies :
-        activeType === "tv" ? tv :
-            games
+    const currentData: ShelfWithItems[] =
+        activeType === "movies" ? movies :
+            activeType === "tv" ? tv :
+                games
 
     return (
         <div className="flex flex-col min-h-screen pb-20 fade-in animate-in duration-500">
             <MediaSwitcher activeType={activeType} onTypeChange={setActiveType} />
 
-            <div className="flex flex-col gap-2">
-                {currentData.map((shelf, index) => {
-                    return (
-                        <React.Fragment key={shelf.id}>
-                            <ContentShelf
-                                shelfId={shelf.id}
-                                title={shelf.title}
-                                items={shelf.items}
-                                mediaType={activeType}
-                            />
+            {activeType === "all" ? (
+                <div className="flex flex-col gap-2">
+                    <TMDBHomeShelf
+                        sectionId="trending"
+                        title="Trending"
+                        initialItems={initialTrendingAll}
+                        tabs={TRENDING_TABS}
+                        initialTab="day"
+                    />
 
-                            {/* Latest Movie Trailers on Movies page */}
-                            {activeType === "movies" && index === 0 && (
-                                <LatestTrailers mediaType="movie" initialTrailers={initialMovieTrailers} />
-                            )}
+                    <LatestTrailers
+                        key="all-trailers"
+                        mediaType="all"
+                        initialTrailers={initialAllTrailers}
+                    />
 
-                            {/* Latest Series Trailers on TV Series page */}
-                            {activeType === "tv" && index === 0 && (
-                                <LatestTrailers mediaType="tv" initialTrailers={initialTVTrailers} />
-                            )}
+                    <TMDBHomeShelf
+                        sectionId="popular"
+                        title="What's Popular"
+                        initialItems={initialPopularAll}
+                        tabs={POPULAR_TABS}
+                        initialTab="streaming"
+                    />
+                </div>
+            ) : (
+                <div className="flex flex-col gap-2">
+                    {currentData.map((shelf, index) => {
+                        return (
+                            <React.Fragment key={shelf.id}>
+                                <ContentShelf
+                                    shelfId={shelf.id}
+                                    title={shelf.title}
+                                    items={shelf.items}
+                                    mediaType={activeType as ShelfType}
+                                />
 
-                            {/* Letterboxd Section on Movies page after Anticipated Movies */}
-                            {activeType === "movies" && index === 1 && (
-                                <LetterboxdSection />
-                            )}
-                        </React.Fragment>
-                    )
-                })}
-            </div>
+                                {/* Latest Movie Trailers on Movies page */}
+                                {activeType === "movies" && index === 0 && (
+                                    <LatestTrailers
+                                        key="movie-trailers"
+                                        mediaType="movie"
+                                        initialTrailers={initialMovieTrailers}
+                                    />
+                                )}
+
+                                {/* Latest Series Trailers on TV Series page */}
+                                {activeType === "tv" && index === 0 && (
+                                    <LatestTrailers
+                                        key="tv-trailers"
+                                        mediaType="tv"
+                                        initialTrailers={initialTVTrailers}
+                                    />
+                                )}
+
+                                {/* Letterboxd Section on Movies page after Anticipated Movies */}
+                                {activeType === "movies" && index === 1 && (
+                                    <LetterboxdSection />
+                                )}
+                            </React.Fragment>
+                        )
+                    })}
+                </div>
+            )}
         </div>
     )
 }

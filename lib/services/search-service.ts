@@ -289,7 +289,7 @@ export async function getSearchMetadata(): Promise<SearchMetadata> {
     return data;
 }
 
-export async function searchFilterKeywords(query: string, mediaType: MediaType): Promise<FilterOption[]> {
+export async function searchFilterKeywords(query: string, mediaType: MediaType | 'all'): Promise<FilterOption[]> {
     const trimmed = query.trim();
     if (trimmed.length < 2) return [];
 
@@ -312,7 +312,7 @@ export async function searchFilterKeywords(query: string, mediaType: MediaType):
     }
 }
 
-export async function searchFilterCompanies(query: string, mediaType: MediaType): Promise<FilterOption[]> {
+export async function searchFilterCompanies(query: string, mediaType: MediaType | 'all'): Promise<FilterOption[]> {
     const trimmed = query.trim();
     if (trimmed.length < 2) return [];
 
@@ -336,104 +336,60 @@ export async function searchFilterCompanies(query: string, mediaType: MediaType)
     }
 }
 
-export async function advancedSearch(
+function filterTMDBSearchResults(
+    items: SearchResult[],
     filters: SearchFilters,
-    sort: SortOption = 'popularity_desc',
-    page: number = 1
+    includePersonWhenUnfiltered: boolean
+): SearchResult[] {
+    const dateRanges = buildTMDBDateRanges(filters.releaseDecades, filters.releaseYear);
+    const hasItemFilters = Boolean(
+        filters.minRating !== undefined ||
+        filters.maxRating !== undefined ||
+        filters.minVotes !== undefined ||
+        (filters.genres && filters.genres.length > 0) ||
+        (filters.language && filters.language.length > 0) ||
+        dateRanges.length > 0
+    );
+
+    return items.filter(item => {
+        if (item.mediaType === 'person') {
+            return includePersonWhenUnfiltered && !hasItemFilters;
+        }
+
+        if (filters.minRating !== undefined && (item.rating || 0) < filters.minRating) return false;
+        if (filters.maxRating !== undefined && (item.rating || 0) > filters.maxRating) return false;
+        if (filters.minVotes !== undefined && (item.voteCount || 0) < filters.minVotes) return false;
+
+        if (filters.genres && filters.genres.length > 0) {
+            const ids = item.genreIds || [];
+            const matches = filters.genreMatch === 'all'
+                ? filters.genres.every(g => ids.includes(g))
+                : filters.genres.some(g => ids.includes(g));
+            if (!matches) return false;
+        }
+
+        if (filters.language && filters.language.length > 0) {
+            if (!item.originalLanguage || !filters.language.includes(item.originalLanguage)) return false;
+        }
+
+        if (dateRanges.length > 0) {
+            if (!item.releaseDate) return false;
+            const inAnyRange = dateRanges.some(
+                r => item.releaseDate! >= r.gte && item.releaseDate! <= r.lte
+            );
+            if (!inAnyRange) return false;
+        }
+
+        return true;
+    });
+}
+
+async function discoverTMDB(
+    tmdbType: 'movie' | 'tv',
+    filters: SearchFilters,
+    sort: SortOption,
+    page: number
 ): Promise<PaginatedSearchResponse> {
-    const mediaType: MediaType = filters.mediaTypes?.[0] || 'movie';
-
-    if (mediaType === 'game') {
-        return advancedSearchGames(filters, sort, page);
-    }
-
-    if (mediaType === 'person') {
-        const q = filters.query?.trim();
-        if (!q) return { results: [], page: 1, totalPages: 1, totalResults: 0, hasMore: false };
-        const results = await searchTitles(q, 'person');
-        return {
-            results: sort === 'relevance' ? results : sortResults(results, sort),
-            page: 1,
-            totalPages: 1,
-            totalResults: results.length,
-            hasMore: false,
-        };
-    }
-
-    const tmdbType: 'movie' | 'tv' = mediaType === 'tv' ? 'tv' : 'movie';
-    const trimmedQuery = filters.query?.trim() || '';
-
-    // When a text query is present, TMDB /search/{movie|tv} doesn't support /discover params,
-    // so fetch up to 3 pages of text search results and apply supported filters client-side.
-    if (trimmedQuery) {
-        const { fetchTMDB } = await import('@/lib/api/tmdb');
-        const pagesToFetch = page === 1 ? [1, 2, 3] : [page + 2];
-        const responses = await Promise.all(
-            pagesToFetch.map(p =>
-                fetchTMDB<TMDBSearchResponse>(
-                    `/search/${tmdbType}?query=${encodeURIComponent(trimmedQuery)}&include_adult=false&language=en-US&page=${p}`
-                ).catch(() => ({ page: p, results: [], total_pages: 0, total_results: 0 }))
-            )
-        );
-
-        const seen = new Set<number>();
-        const combined: SearchResult[] = [];
-        for (const res of responses) {
-            for (const item of res.results || []) {
-                if (seen.has(item.id)) continue;
-                seen.add(item.id);
-                combined.push(mapTMDBResult(item, tmdbType));
-            }
-        }
-
-        const dateRanges = buildTMDBDateRanges(filters.releaseDecades, filters.releaseYear);
-
-        let filtered = combined.filter(item => {
-            if (filters.minRating !== undefined && (item.rating || 0) < filters.minRating) return false;
-            if (filters.maxRating !== undefined && (item.rating || 0) > filters.maxRating) return false;
-            if (filters.minVotes !== undefined && (item.voteCount || 0) < filters.minVotes) return false;
-
-            if (filters.genres && filters.genres.length > 0) {
-                const ids = item.genreIds || [];
-                const matches = filters.genreMatch === 'all'
-                    ? filters.genres.every(g => ids.includes(g))
-                    : filters.genres.some(g => ids.includes(g));
-                if (!matches) return false;
-            }
-
-            if (filters.language && filters.language.length > 0) {
-                if (!item.originalLanguage || !filters.language.includes(item.originalLanguage)) return false;
-            }
-
-            if (dateRanges.length > 0) {
-                if (!item.releaseDate) return false;
-                const inAnyRange = dateRanges.some(
-                    r => item.releaseDate! >= r.gte && item.releaseDate! <= r.lte
-                );
-                if (!inAnyRange) return false;
-            }
-
-            return true;
-        });
-
-        if (sort !== 'relevance') {
-            filtered = sortResults(filtered, sort);
-        }
-
-        const maxTotalPages = Math.max(1, ...responses.map(r => r.total_pages || 1));
-        const lastFetchedPage = pagesToFetch[pagesToFetch.length - 1];
-        const hasMore = lastFetchedPage < Math.min(maxTotalPages, 20);
-
-        return {
-            results: filtered,
-            page,
-            totalPages: Math.max(1, maxTotalPages - 2),
-            totalResults: filtered.length,
-            hasMore,
-        };
-    }
-
-    // Pure Advanced Search (IMDb style): Use TMDB /discover/{movie|tv}
     const { fetchTMDB } = await import('@/lib/api/tmdb');
     const baseParams = new URLSearchParams();
     baseParams.set('include_adult', 'false');
@@ -570,6 +526,205 @@ export async function advancedSearch(
     };
 }
 
+function mergeGamesWithTMDB(
+    tmdbResults: SearchResult[],
+    gameResults: SearchResult[],
+    query: string,
+    maxGames: number = 8
+): SearchResult[] {
+    if (gameResults.length === 0) return tmdbResults;
+    const queryNorm = query.toLowerCase().trim();
+    const exactGames = gameResults.filter(g => g.title.toLowerCase().trim() === queryNorm).slice(0, 3);
+    const exactIds = new Set(exactGames.map(g => g.id));
+    const restGames = gameResults
+        .filter(g => !exactIds.has(g.id))
+        .slice(0, Math.max(0, maxGames - exactGames.length));
+
+    if (exactGames.length === 0) {
+        return [...tmdbResults, ...restGames];
+    }
+
+    // Place exact-matching games right after the top TMDb exact matches (or first 3 results)
+    let insertIdx = 0;
+    for (let i = 0; i < Math.min(tmdbResults.length, 5); i++) {
+        if (tmdbResults[i].title.toLowerCase().trim() === queryNorm) {
+            insertIdx = i + 1;
+        }
+    }
+    if (insertIdx === 0) insertIdx = Math.min(tmdbResults.length, 3);
+
+    return [
+        ...tmdbResults.slice(0, insertIdx),
+        ...exactGames,
+        ...tmdbResults.slice(insertIdx),
+        ...restGames,
+    ];
+}
+
+export async function advancedSearch(
+    filters: SearchFilters,
+    sort: SortOption = 'popularity_desc',
+    page: number = 1
+): Promise<PaginatedSearchResponse> {
+    const isAll = !filters.mediaTypes || filters.mediaTypes.length === 0;
+    const mediaType: MediaType | 'all' = isAll ? 'all' : filters.mediaTypes[0];
+
+    if (mediaType === 'game') {
+        return advancedSearchGames(filters, sort, page);
+    }
+
+    if (mediaType === 'person') {
+        const q = filters.query?.trim();
+        if (!q) return { results: [], page: 1, totalPages: 1, totalResults: 0, hasMore: false };
+        const results = await searchTitles(q, 'person');
+        return {
+            results: sort === 'relevance' ? results : sortResults(results, sort),
+            page: 1,
+            totalPages: 1,
+            totalResults: results.length,
+            hasMore: false,
+        };
+    }
+
+    const trimmedQuery = filters.query?.trim() || '';
+
+    // When a text query is present, TMDB /search/{movie|tv|multi} doesn't support /discover params,
+    // so fetch up to 3 pages of text search results and apply supported filters client-side.
+    if (trimmedQuery) {
+        const { fetchTMDB } = await import('@/lib/api/tmdb');
+        const endpoint = isAll ? 'multi' : (mediaType === 'tv' ? 'tv' : 'movie');
+        const pagesToFetch = page === 1 ? [1, 2, 3] : [page + 2];
+
+        const hasTMDBOnlyFilters = Boolean(
+            (filters.language && filters.language.length > 0) ||
+            (filters.country && filters.country.length > 0) ||
+            (filters.streamingProviders && filters.streamingProviders.length > 0) ||
+            filters.runtimeMin ||
+            filters.runtimeMax ||
+            (filters.certification && filters.certification.length > 0)
+        );
+
+        const [responses, gameResponse] = await Promise.all([
+            Promise.all(
+                pagesToFetch.map(p =>
+                    fetchTMDB<TMDBSearchResponse>(
+                        `/search/${endpoint}?query=${encodeURIComponent(trimmedQuery)}&include_adult=false&language=en-US&page=${p}`
+                    ).catch(() => ({ page: p, results: [], total_pages: 0, total_results: 0 }))
+                )
+            ),
+            isAll && !hasTMDBOnlyFilters && page === 1
+                ? advancedSearchGames(filters, sort, 1).catch(() => ({
+                      results: [],
+                      page: 1,
+                      totalPages: 1,
+                      totalResults: 0,
+                      hasMore: false,
+                  }))
+                : Promise.resolve(null),
+        ]);
+
+        const seen = new Set<string>();
+        const combined: SearchResult[] = [];
+        for (const res of responses) {
+            for (const item of res.results || []) {
+                const resolvedType = (item.media_type as MediaType) || (isAll ? 'movie' : (mediaType === 'tv' ? 'tv' : 'movie'));
+                if (isAll && resolvedType !== 'movie' && resolvedType !== 'tv' && resolvedType !== 'person') {
+                    continue;
+                }
+                const key = `${resolvedType}:${item.id}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                combined.push(mapTMDBResult(item, resolvedType));
+            }
+        }
+
+        let filtered = filterTMDBSearchResults(combined, filters, isAll);
+
+        if (gameResponse && gameResponse.results.length > 0) {
+            if (sort === 'relevance') {
+                filtered = mergeGamesWithTMDB(filtered, gameResponse.results, trimmedQuery, 8);
+            } else {
+                filtered = sortResults([...filtered, ...gameResponse.results], sort);
+            }
+        } else if (sort !== 'relevance') {
+            filtered = sortResults(filtered, sort);
+        }
+
+        const maxTotalPages = Math.max(1, ...responses.map(r => r.total_pages || 1));
+        const lastFetchedPage = pagesToFetch[pagesToFetch.length - 1];
+        const hasMore = lastFetchedPage < Math.min(maxTotalPages, 20);
+
+        return {
+            results: filtered,
+            page,
+            totalPages: Math.max(1, maxTotalPages - 2),
+            totalResults: filtered.length,
+            hasMore,
+        };
+    }
+
+    // Pure Advanced Search (IMDb style): Use TMDB /discover/{movie|tv}
+    if (!isAll) {
+        const tmdbType: 'movie' | 'tv' = mediaType === 'tv' ? 'tv' : 'movie';
+        return discoverTMDB(tmdbType, filters, sort, page);
+    }
+
+    // "All" category with no query: query both /discover/movie and /discover/tv in parallel
+    const shouldQueryTV = !(filters.certification && filters.certification.length > 0);
+    let movieFilters: SearchFilters = filters;
+    let tvFilters: SearchFilters = filters;
+    let queryMovie = true;
+    let queryTV = shouldQueryTV;
+
+    if (filters.genres && filters.genres.length > 0) {
+        const meta = await getSearchMetadata().catch(() => null);
+        const movieGenreSet = new Set((meta?.movieGenres || FALLBACK_MOVIE_GENRES).map(g => g.value));
+        const tvGenreSet = new Set((meta?.tvGenres || FALLBACK_TV_GENRES).map(g => g.value));
+
+        if (filters.genreMatch === 'all') {
+            queryMovie = filters.genres.every(id => movieGenreSet.has(id) || !tvGenreSet.has(id));
+            queryTV = shouldQueryTV && filters.genres.every(id => tvGenreSet.has(id) || !movieGenreSet.has(id));
+        } else {
+            const validMovieGenres = filters.genres.filter(id => movieGenreSet.has(id) || !tvGenreSet.has(id));
+            const validTVGenres = filters.genres.filter(id => tvGenreSet.has(id) || !movieGenreSet.has(id));
+
+            queryMovie = validMovieGenres.length > 0;
+            queryTV = shouldQueryTV && validTVGenres.length > 0;
+
+            movieFilters = { ...filters, genres: validMovieGenres };
+            tvFilters = { ...filters, genres: validTVGenres };
+        }
+    }
+
+    const emptyResp: PaginatedSearchResponse = { results: [], page, totalPages: 1, totalResults: 0, hasMore: false };
+    const [movieRes, tvRes] = await Promise.all([
+        queryMovie ? discoverTMDB('movie', movieFilters, sort, page).catch(() => emptyResp) : Promise.resolve(emptyResp),
+        queryTV ? discoverTMDB('tv', tvFilters, sort, page).catch(() => emptyResp) : Promise.resolve(emptyResp),
+    ]);
+
+    const seen = new Set<string>();
+    const merged: SearchResult[] = [];
+    for (const item of [...movieRes.results, ...tvRes.results]) {
+        const key = `${item.mediaType}:${item.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        merged.push(item);
+    }
+
+    const effectiveSort: SortOption = sort === 'relevance' ? 'popularity_desc' : sort;
+    const sorted = sortResults(merged, effectiveSort);
+    const totalResults = movieRes.totalResults + tvRes.totalResults;
+    const totalPages = Math.max(movieRes.totalPages, tvRes.totalPages, 1);
+
+    return {
+        results: sorted,
+        page,
+        totalPages,
+        totalResults,
+        hasMore: movieRes.hasMore || tvRes.hasMore,
+    };
+}
+
 export async function searchTitles(query: string, type?: MediaType): Promise<SearchResult[]> {
     const useMock = process.env.NEXT_PUBLIC_USE_MOCK === 'true';
 
@@ -648,11 +803,14 @@ export async function searchTitles(query: string, type?: MediaType): Promise<Sea
 
         const isMulti = !type || endpoint === '/search/multi';
 
-        const [mainData, collectionData] = await Promise.all([
+        const [mainData, collectionData, gameResults] = await Promise.all([
             fetchTMDB<TMDBSearchResponse>(`${endpoint}?query=${encodeURIComponent(query)}&include_adult=false&language=en-US&page=1`),
             isMulti
                 ? fetchTMDB<TMDBSearchResponse>(`/search/collection?query=${encodeURIComponent(query)}&include_adult=false&language=en-US&page=1`).catch(() => ({ page: 1, results: [], total_pages: 0, total_results: 0 } as TMDBSearchResponse))
                 : Promise.resolve({ page: 1, results: [], total_pages: 0, total_results: 0 } as TMDBSearchResponse),
+            isMulti
+                ? searchGames(query).catch(() => [] as SearchResult[])
+                : Promise.resolve([] as SearchResult[]),
         ]);
 
         const fallbackType: MediaType = type || 'movie';
@@ -678,16 +836,21 @@ export async function searchTitles(query: string, type?: MediaType): Promise<Sea
             popularity: item.popularity || 0,
         }));
 
+        let combinedResults = mainResults;
+        if (isMulti && gameResults.length > 0) {
+            combinedResults = mergeGamesWithTMDB(mainResults, gameResults, query, 8);
+        }
+
         if (franchiseResults.length > 0) {
             const queryNorm = query.toLowerCase().trim();
             const directMatch = franchiseResults.find(f => f.title.toLowerCase().includes(queryNorm));
             if (directMatch) {
-                return [directMatch, ...mainResults, ...franchiseResults.filter(f => f.id !== directMatch.id)];
+                return [directMatch, ...combinedResults, ...franchiseResults.filter(f => f.id !== directMatch.id)];
             }
-            return [...franchiseResults, ...mainResults];
+            return [...franchiseResults, ...combinedResults];
         }
 
-        return mainResults;
+        return combinedResults;
     } catch (error: unknown) {
         console.error("Search Service Error:", error);
         throw new Error(error instanceof Error ? error.message : "Failed to fetch search results");

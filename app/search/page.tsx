@@ -9,6 +9,7 @@ import { SortControl } from "@/components/search/SortControl"
 import { RecentSearches } from "@/components/search/RecentSearches"
 import {
     MediaType,
+    SearchCategory,
     SearchFilters,
     SearchMetadata,
     SearchResult,
@@ -164,17 +165,17 @@ function getDisplayCountryName(code: string): string {
     }
 }
 
-function createEmptyFilters(query: string, mediaType: MediaType): SearchFilters {
+function createEmptyFilters(query: string, mediaType: SearchCategory): SearchFilters {
     return {
         query,
-        mediaTypes: [mediaType],
+        mediaTypes: mediaType === "all" || mediaType === "person" ? [] : [mediaType],
     }
 }
 
-function stripTypeSpecificFilters(prev: SearchFilters, nextType: MediaType, query: string): SearchFilters {
+function stripTypeSpecificFilters(prev: SearchFilters, nextType: SearchCategory, query: string): SearchFilters {
     return {
         query,
-        mediaTypes: [nextType],
+        mediaTypes: nextType === "all" || nextType === "person" ? [] : [nextType],
         userStatus: prev.userStatus,
         minRating: prev.minRating,
         maxRating: prev.maxRating,
@@ -187,6 +188,8 @@ function stripTypeSpecificFilters(prev: SearchFilters, nextType: MediaType, quer
     }
 }
 
+const VALID_SEARCH_CATEGORIES: SearchCategory[] = ["all", "movie", "tv", "game", "person"]
+
 function SearchPageContent() {
     const searchParams = useSearchParams()
     const router = useRouter()
@@ -195,11 +198,11 @@ function SearchPageContent() {
 
     const initialQuery = searchParams.get("q") || ""
     const initialMode = searchParams.get("mode") === "advanced" ? "advanced" : "recent"
-    const urlTypeParam = searchParams.get("type") as MediaType | null
-    const activeType: MediaType =
-        urlTypeParam && ["movie", "tv", "game", "person"].includes(urlTypeParam)
+    const urlTypeParam = searchParams.get("type") as SearchCategory | null
+    const activeType: SearchCategory =
+        urlTypeParam && VALID_SEARCH_CATEGORIES.includes(urlTypeParam)
             ? urlTypeParam
-            : "movie"
+            : "all"
 
     const [query, setQuery] = React.useState(initialQuery)
     const [mode, setMode] = React.useState<"recent" | "advanced">(initialMode)
@@ -221,7 +224,7 @@ function SearchPageContent() {
     const [recentSearches, setRecentSearches] = React.useState<string[]>([])
 
     const [filters, setFilters] = React.useState<SearchFilters>(() =>
-        createEmptyFilters(initialQuery, activeType === "person" && initialMode === "advanced" ? "movie" : activeType)
+        createEmptyFilters(initialQuery, activeType === "person" && initialMode === "advanced" ? "all" : activeType)
     )
     const [activeFilters, setActiveFilters] = React.useState<SearchFilters | null>(null)
     const [isFiltersCollapsed, setIsFiltersCollapsed] = React.useState(false)
@@ -336,7 +339,7 @@ function SearchPageContent() {
     }, [])
 
     const syncUrlParams = React.useCallback(
-        (updates: { q?: string; mode?: "recent" | "advanced"; type?: MediaType }) => {
+        (updates: { q?: string; mode?: "recent" | "advanced"; type?: SearchCategory }) => {
             const params = new URLSearchParams(window.location.search)
             if (updates.q !== undefined) {
                 if (updates.q.trim()) params.set("q", updates.q.trim())
@@ -347,7 +350,7 @@ function SearchPageContent() {
                 else params.delete("mode")
             }
             if (updates.type !== undefined) {
-                if (updates.type === "movie") params.delete("type")
+                if (updates.type === "all") params.delete("type")
                 else params.set("type", updates.type)
             }
             const qs = params.toString()
@@ -358,9 +361,9 @@ function SearchPageContent() {
     )
 
     const setActiveType = React.useCallback(
-        (newType: MediaType) => {
+        (newType: SearchCategory) => {
             const params = new URLSearchParams(window.location.search)
-            if (newType === "movie") params.delete("type")
+            if (newType === "all") params.delete("type")
             else params.set("type", newType)
             if (query.trim()) params.set("q", query.trim())
             else params.delete("q")
@@ -375,10 +378,14 @@ function SearchPageContent() {
                     setActiveFilters(nextActive)
                 }
             } else {
-                setFilters(prev => ({ ...prev, mediaTypes: [newType] }))
+                setFilters(prev => ({
+                    ...prev,
+                    mediaTypes: newType === "all" || newType === "person" ? [] : [newType],
+                }))
             }
 
-            router.replace(`${pathname}?${params.toString()}`, { scroll: false })
+            const qs = params.toString()
+            router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
         },
         [pathname, router, query, mode, hasSearchedAdvanced, activeFilters, filters]
     )
@@ -400,7 +407,7 @@ function SearchPageContent() {
                 setFilters(prev => ({
                     ...prev,
                     query,
-                    mediaTypes: [activeType === "person" ? "movie" : activeType],
+                    mediaTypes: activeType === "person" || activeType === "all" ? [] : [activeType],
                 }))
             } else {
                 setIsFiltersCollapsed(false)
@@ -451,7 +458,7 @@ function SearchPageContent() {
                 const nextFilters: SearchFilters = {
                     ...filters,
                     query: trimmed,
-                    mediaTypes: [activeType === "person" ? "movie" : activeType],
+                    mediaTypes: activeType === "person" || activeType === "all" ? [] : [activeType],
                 }
                 setFilters(nextFilters)
                 setActiveFilters(nextFilters)
@@ -503,7 +510,7 @@ function SearchPageContent() {
             setIsLoading(true)
             setError(null)
             try {
-                const data = await searchTitles(trimmed, activeType)
+                const data = await searchTitles(trimmed, activeType === "all" ? undefined : activeType)
                 if (requestId !== requestCounterRef.current) return
                 const sorted = sortResultsClient(data, sort)
                 setResults(sorted)
@@ -527,14 +534,14 @@ function SearchPageContent() {
     // Filter user's watched list locally when userStatus === 'seen'
     const filterSeenFromUserLists = React.useCallback(
         (currentFilters: SearchFilters, currentSort: SortOption): SearchResult[] => {
-            const mediaType = currentFilters.mediaTypes?.[0] || "movie"
+            const mediaType = currentFilters.mediaTypes?.[0]
             const watchedList = lists.find(l => l.id === "watched")
             const ratingsList = lists.find(l => l.id === "ratings")
             const seenMap = new Map<string, SearchResult>()
 
             const allItems = [...(watchedList?.items || []), ...(ratingsList?.items || [])]
             for (const item of allItems) {
-                if (item.media_type !== mediaType) continue
+                if (mediaType && item.media_type !== mediaType) continue
                 const key = `${item.media_type}:${item.id}`
                 if (seenMap.has(key)) continue
                 seenMap.set(key, {
@@ -684,7 +691,7 @@ function SearchPageContent() {
         const committed: SearchFilters = {
             ...filters,
             query: query.trim(),
-            mediaTypes: [activeType === "person" ? "movie" : activeType],
+            mediaTypes: activeType === "person" || activeType === "all" ? [] : [activeType],
         }
         setFilters(committed)
         setActiveFilters(committed)
@@ -694,7 +701,7 @@ function SearchPageContent() {
     }
 
     const handleResetFilters = () => {
-        const reset = createEmptyFilters(query, activeType === "person" ? "movie" : activeType)
+        const reset = createEmptyFilters(query, activeType === "person" ? "all" : activeType)
         setFilters(reset)
         setActiveFilters(null)
         setHasSearchedAdvanced(false)
@@ -772,7 +779,13 @@ function SearchPageContent() {
                 ? metadata?.gameGenres
                 : activeMediaType === "tv"
                   ? metadata?.tvGenres
-                  : metadata?.movieGenres
+                  : activeMediaType === "movie"
+                    ? metadata?.movieGenres
+                    : [
+                          ...(metadata?.movieGenres || []),
+                          ...(metadata?.tvGenres || []),
+                          ...(metadata?.gameGenres || []),
+                      ]
         for (const gid of activeFilters.genres || []) {
             const name =
                 genreList?.find(g => String(g.value) === String(gid))?.label ||
@@ -950,7 +963,7 @@ function SearchPageContent() {
             <div className="px-4 pt-6 pb-2 space-y-5">
                 <div className="flex flex-col items-center gap-4 max-w-2xl mx-auto w-full">
                     <MediaTypeSwitch
-                        activeType={mode === "advanced" && activeType === "person" ? "movie" : activeType}
+                        activeType={mode === "advanced" && activeType === "person" ? "all" : activeType}
                         onChange={setActiveType}
                         isAdvanced={mode === "advanced"}
                     />
@@ -1076,7 +1089,7 @@ function SearchPageContent() {
                                     onChange={setFilters}
                                     onReset={handleResetFilters}
                                     onApply={handleApplyFilters}
-                                    activeMediaType={activeType === "person" ? "movie" : activeType}
+                                    activeMediaType={activeType === "person" ? "all" : activeType}
                                     metadata={metadata}
                                     isMetadataLoading={isMetadataLoading}
                                 />
