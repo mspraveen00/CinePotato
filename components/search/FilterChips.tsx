@@ -1,5 +1,4 @@
 import { cn } from '@/lib/utils';
-import { motion } from 'framer-motion';
 
 interface FilterChipsProps {
     options: { label: string; value: string | number }[];
@@ -32,6 +31,7 @@ export function FilterChips({ options, selected, onChange, multiSelect = true, v
                 const isSelected = selected.includes(option.value);
                 return (
                     <button
+                        type="button"
                         key={option.value}
                         onClick={() => handleSelect(option.value)}
                         className={cn(

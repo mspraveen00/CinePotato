@@ -1,4 +1,3 @@
-import { useState, useRef, useEffect } from 'react';
 import { cn } from '@/lib/utils';
 
 interface RatingSliderProps {
@@ -8,15 +7,16 @@ interface RatingSliderProps {
     onToggle: (enabled: boolean) => void;
 }
 
-export function RatingSlider({ value, onChange, enabled, onToggle }: RatingSliderProps) {
-    // Simple custom switch since we might not have a UI library installed
-    const Toggle = ({ checked, onCheckedChange }: { checked: boolean; onCheckedChange: (c: boolean) => void }) => (
+function Toggle({ checked, onCheckedChange }: { checked: boolean; onCheckedChange: (c: boolean) => void }) {
+    return (
         <button
+            type="button"
             onClick={() => onCheckedChange(!checked)}
             className={cn(
-                "relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-white/20",
+                "relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-white/20 cursor-pointer",
                 checked ? "bg-purple-600" : "bg-neutral-700"
             )}
+            aria-label="Toggle minimum rating filter"
         >
             <span
                 className={cn(
@@ -26,7 +26,9 @@ export function RatingSlider({ value, onChange, enabled, onToggle }: RatingSlide
             />
         </button>
     );
+}
 
+export function RatingSlider({ value, onChange, enabled, onToggle }: RatingSliderProps) {
     return (
         <div className="space-y-4">
             <div className="flex items-center justify-between">

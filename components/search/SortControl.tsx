@@ -1,7 +1,6 @@
 import { SortOption } from '@/types/search';
 import { ArrowUp, ArrowDown, ListFilter } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useState } from 'react';
 
 interface SortControlProps {
     value: SortOption;
@@ -41,12 +40,12 @@ export function SortControl({ value, onChange }: SortControlProps) {
     };
 
     return (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-end mb-4 gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-2">
             <span className="text-xs text-neutral-500 font-medium uppercase tracking-wider flex items-center gap-1 self-start sm:self-auto ml-1 sm:ml-0">
                 <ListFilter className="w-3 h-3" />
                 Sort By
             </span>
-            <div className="w-full sm:w-auto overflow-x-auto pb-2 sm:pb-0">
+            <div className="w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
                 <div className="bg-neutral-900/80 border border-white/5 rounded-lg p-1 flex gap-1 min-w-max">
                     {SORT_OPTIONS.map((option) => {
                         const baseType = getBaseType(option.value);
@@ -54,6 +53,7 @@ export function SortControl({ value, onChange }: SortControlProps) {
 
                         return (
                             <button
+                                type="button"
                                 key={baseType}
                                 onClick={() => handleSortClick(baseType)}
                                 className={cn(
