@@ -1,6 +1,6 @@
 import { fetchTMDB } from '@/lib/api/tmdb';
 import { fetchOMDb } from '@/lib/api/omdb';
-import { fetchWikidataAwards } from '@/lib/api/wikidata';
+import { fetchWikidataAwards, fetchWikipediaUrl } from '@/lib/api/wikidata';
 import { fetchTitleSoundtracks } from '@/lib/api/soundtrack';
 import { TitleDetail, EpisodeDetail, CastMember, CrewMember, OMDbRatings, TrailerVideo, WatchProvidersData, WatchProvidersByCountry, WatchProviderItem, RecommendationItem, KeywordItem } from '@/types/title';
 import { generateMockTVDetail, generateMockItems } from '@/lib/mock-data';
@@ -407,13 +407,15 @@ export async function getTVDetail(id: string): Promise<TitleDetail | null> {
             : Promise.resolve(null);
 
         const wikidataPromise = fetchWikidataAwards(tv.external_ids?.wikidata_id);
+        const wikipediaPromise = fetchWikipediaUrl(tv.external_ids?.wikidata_id);
         const tvYear = tv.first_air_date ? new Date(tv.first_air_date).getFullYear() : undefined;
         const soundtracksPromise = fetchTitleSoundtracks(tv.name, tvYear);
 
-        const [omdbData, awardsList, soundtracks] = await Promise.all([
+        const [omdbData, awardsList, soundtracks, wikipediaUrl] = await Promise.all([
             omdbPromise,
             wikidataPromise,
             soundtracksPromise,
+            wikipediaPromise,
         ]);
 
         if (omdbData && omdbData.Response === 'True') {
@@ -591,6 +593,7 @@ export async function getTVDetail(id: string): Promise<TitleDetail | null> {
                 homepage: tv.homepage || undefined,
                 imdbId: tv.external_ids?.imdb_id || undefined,
                 tmdbUrl: `https://www.themoviedb.org/tv/${tv.id}`,
+                wikipediaUrl,
                 wikidataId: tv.external_ids?.wikidata_id || undefined,
                 instagramId: tv.external_ids?.instagram_id || undefined,
                 twitterId: tv.external_ids?.twitter_id || undefined,

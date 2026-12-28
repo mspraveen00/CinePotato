@@ -1,6 +1,6 @@
 import { fetchTMDB } from '@/lib/api/tmdb';
 import { fetchOMDb } from '@/lib/api/omdb';
-import { fetchWikidataAwards } from '@/lib/api/wikidata';
+import { fetchWikidataAwards, fetchWikipediaUrl } from '@/lib/api/wikidata';
 import { fetchTitleSoundtracks } from '@/lib/api/soundtrack';
 import { TitleDetail, CastMember, CrewMember, OMDbRatings, TrailerVideo, CollectionInfo, WatchProvidersData, WatchProvidersByCountry, WatchProviderItem, RecommendationItem, KeywordItem } from '@/types/title';
 import { generateMockDetail, generateMockItems } from '@/lib/mock-data';
@@ -321,13 +321,15 @@ export async function getMovieDetail(id: string): Promise<TitleDetail | null> {
             : Promise.resolve(null);
 
         const wikidataPromise = fetchWikidataAwards(movie.external_ids?.wikidata_id);
+        const wikipediaPromise = fetchWikipediaUrl(movie.external_ids?.wikidata_id);
         const movieYear = movie.release_date ? new Date(movie.release_date).getFullYear() : undefined;
         const soundtracksPromise = fetchTitleSoundtracks(movie.title, movieYear);
 
-        const [omdbData, awardsList, soundtracks] = await Promise.all([
+        const [omdbData, awardsList, soundtracks, wikipediaUrl] = await Promise.all([
             omdbPromise,
             wikidataPromise,
             soundtracksPromise,
+            wikipediaPromise,
         ]);
 
         if (omdbData && omdbData.Response === 'True') {
@@ -537,6 +539,7 @@ export async function getMovieDetail(id: string): Promise<TitleDetail | null> {
                 homepage: movie.homepage || undefined,
                 imdbId: movie.external_ids?.imdb_id || movie.imdb_id || undefined,
                 tmdbUrl: `https://www.themoviedb.org/movie/${movie.id}`,
+                wikipediaUrl,
                 wikidataId: movie.external_ids?.wikidata_id || undefined,
                 instagramId: movie.external_ids?.instagram_id || undefined,
                 twitterId: movie.external_ids?.twitter_id || undefined,

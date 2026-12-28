@@ -110,6 +110,7 @@ export interface ExternalLinks {
     homepage?: string;
     imdbId?: string;
     tmdbUrl?: string;
+    wikipediaUrl?: string;
     wikidataId?: string;
     instagramId?: string;
     twitterId?: string;

@@ -15,7 +15,7 @@ import {
     ShieldAlert,
 } from 'lucide-react';
 import { TitleDetail } from '@/types/title';
-import { IMDbIcon, TMDBLogo } from '@/components/user/RatingIcons';
+import { IMDbIcon, TMDBLogo, RottenTomatoesIcon, MetacriticIcon } from '@/components/user/RatingIcons';
 
 interface FactsDetailsPanelProps {
     titleDetail: TitleDetail;
@@ -99,8 +99,32 @@ function extractFormatBadges(keywords?: { id: number; name: string }[]): string[
     return Array.from(found);
 }
 
+function getRottenTomatoesUrl(titleStr: string, type?: TitleDetail['mediaType']): string {
+    const cleanTitle = titleStr.replace(/\(\d{4}\)$/, '').trim();
+    const slug = cleanTitle
+        .toLowerCase()
+        .replace(/['.:&]/g, '')
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+    const pathPrefix = type === 'tv' || type === 'episode' ? 'tv' : 'm';
+    return `https://www.rottentomatoes.com/${pathPrefix}/${slug}`;
+}
+
+function getMetacriticUrl(titleStr: string, type?: TitleDetail['mediaType']): string {
+    const cleanTitle = titleStr.replace(/\(\d{4}\)$/, '').trim();
+    const slug = cleanTitle
+        .toLowerCase()
+        .replace(/['.:&]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+    const pathPrefix = type === 'tv' || type === 'episode' ? 'tv' : 'movie';
+    return `https://www.metacritic.com/${pathPrefix}/${slug}/`;
+}
+
 export default function FactsDetailsPanel({ titleDetail }: FactsDetailsPanelProps) {
     const {
+        id,
+        title,
         status,
         originalTitle,
         releaseDate,
@@ -118,6 +142,7 @@ export default function FactsDetailsPanel({ titleDetail }: FactsDetailsPanelProp
         awards,
         awardsList,
         keywords,
+        omdbRatings,
         externalLinks,
         imdbId,
         mediaType,
@@ -130,6 +155,13 @@ export default function FactsDetailsPanel({ titleDetail }: FactsDetailsPanelProp
     const formattedReleaseDate = formatDate(releaseDate);
     const formattedDigitalDate = formatDate(digitalReleaseDate);
     const hasBoxOffice = Boolean((budget && budget > 0) || (revenue && revenue > 0));
+
+    const isTV = mediaType === 'tv';
+    const isMovie = mediaType === 'movie';
+    const rtUrl = omdbRatings?.rottenTomatoesUrl || getRottenTomatoesUrl(title, mediaType);
+    const metacriticUrl = getMetacriticUrl(title, mediaType);
+    const justWatchUrl = `https://www.justwatch.com/us/search?q=${encodeURIComponent(title)}`;
+    const traktUrl = `https://trakt.tv/search/tmdb/${id}?id_type=${isTV ? 'show' : 'movie'}`;
 
     const links = [
         externalLinks?.homepage && {
@@ -145,16 +177,42 @@ export default function FactsDetailsPanel({ titleDetail }: FactsDetailsPanelProp
         externalLinks?.tmdbUrl && {
             label: 'TMDB',
             href: externalLinks.tmdbUrl,
-            icon: <TMDBLogo className="w-6 h-4" />,
+            icon: <TMDBLogo className="w-5 h-5" />,
+        },
+        externalLinks?.wikipediaUrl && {
+            label: 'Wikipedia',
+            href: externalLinks.wikipediaUrl,
+            icon: <img src="/icons/wikipedia.svg" alt="Wikipedia" className="w-4 h-4 object-contain" />,
+        },
+        isMovie && {
+            label: 'Letterboxd',
+            href: `https://letterboxd.com/tmdb/${id}`,
+            icon: <img src="/icons/letterboxd.png" alt="Letterboxd" className="w-5 h-5 object-contain" />,
+        },
+        {
+            label: 'Trakt',
+            href: traktUrl,
+            icon: <img src="/icons/trakt.svg" alt="Trakt" className="w-4 h-4 object-contain" />,
+        },
+        {
+            label: 'Rotten Tomatoes',
+            href: rtUrl,
+            icon: <RottenTomatoesIcon className="w-4 h-4" />,
+        },
+        {
+            label: 'Metacritic',
+            href: metacriticUrl,
+            icon: <MetacriticIcon className="w-4 h-4" />,
+        },
+        {
+            label: 'JustWatch',
+            href: justWatchUrl,
+            icon: <img src="/icons/justwatch.ico" alt="JustWatch" className="w-4 h-4 object-contain rounded-sm" />,
         },
         externalLinks?.instagramId && {
             label: 'Instagram',
             href: `https://www.instagram.com/${externalLinks.instagramId}`,
-            icon: (
-                <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current text-neutral-200" aria-hidden="true">
-                    <path d="M7.75 2h8.5A5.75 5.75 0 0 1 22 7.75v8.5A5.75 5.75 0 0 1 16.25 22h-8.5A5.75 5.75 0 0 1 2 16.25v-8.5A5.75 5.75 0 0 1 7.75 2Zm0 1.8A3.95 3.95 0 0 0 3.8 7.75v8.5a3.95 3.95 0 0 0 3.95 3.95h8.5a3.95 3.95 0 0 0 3.95-3.95v-8.5a3.95 3.95 0 0 0-3.95-3.95h-8.5Zm9.65 1.5a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5ZM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0 1.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4Z" />
-                </svg>
-            ),
+            icon: <img src="/icons/instagram.svg" alt="Instagram" className="w-4 h-4 object-contain" />,
         },
         externalLinks?.twitterId && {
             label: 'X / Twitter',
@@ -168,25 +226,12 @@ export default function FactsDetailsPanel({ titleDetail }: FactsDetailsPanelProp
         externalLinks?.facebookId && {
             label: 'Facebook',
             href: `https://www.facebook.com/${externalLinks.facebookId}`,
-            icon: (
-                <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current text-neutral-200" aria-hidden="true">
-                    <path d="M13.5 22v-8h2.7l.4-3h-3.1V9.1c0-.9.3-1.5 1.6-1.5h1.7V4.9c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4.1V11H8v3h2.4v8h3.1Z" />
-                </svg>
-            ),
+            icon: <img src="/icons/facebook.svg" alt="Facebook" className="w-4 h-4 object-contain" />,
         },
         externalLinks?.wikidataId && {
             label: 'Wikidata',
             href: `https://www.wikidata.org/wiki/${externalLinks.wikidataId}`,
-            icon: (
-                <svg viewBox="0 0 24 16" className="w-5 h-3.5 fill-current text-neutral-200" aria-hidden="true">
-                    <rect x="0" y="1" width="2" height="14" />
-                    <rect x="3.5" y="1" width="4" height="14" />
-                    <rect x="9" y="1" width="2" height="14" />
-                    <rect x="12.5" y="1" width="1.5" height="14" />
-                    <rect x="15.5" y="1" width="4" height="14" />
-                    <rect x="21" y="1" width="3" height="14" />
-                </svg>
-            ),
+            icon: <img src="/icons/wikidata.svg" alt="Wikidata" className="w-5 h-4 object-contain" />,
         },
     ].filter(Boolean) as Array<{
         label: string;
@@ -252,23 +297,36 @@ export default function FactsDetailsPanel({ titleDetail }: FactsDetailsPanelProp
             {(awards || (awardsList && awardsList.length > 0)) && (
                 <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 text-amber-300 text-xs font-semibold uppercase tracking-wider">
+                        <div className="flex items-center gap-1.5 text-amber-300 text-xs font-semibold uppercase tracking-wider">
                             <Trophy size={13} />
-                            <span>Awards &amp; Recognition</span>
+                            <span>Awards</span>
                         </div>
-                        {resolvedImdbId && (
-                            <a
-                                href={`https://www.imdb.com/title/${resolvedImdbId}/awards`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                title="View full awards on IMDb"
-                                aria-label="View full awards on IMDb"
-                                className="inline-flex items-center gap-1 opacity-80 hover:opacity-100 transition-opacity flex-shrink-0"
-                            >
-                                <IMDbIcon className="w-7 h-3.5" />
-                                <ExternalLink size={10} className="text-amber-300/80" />
-                            </a>
-                        )}
+                        <div className="flex items-center gap-2.5 flex-shrink-0">
+                            {externalLinks?.tmdbUrl && (
+                                <a
+                                    href={`${externalLinks.tmdbUrl}/awards`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="View awards on TMDB"
+                                    aria-label="View awards on TMDB"
+                                    className="inline-flex items-center opacity-85 hover:opacity-100 hover:scale-105 transition-all"
+                                >
+                                    <TMDBLogo className="w-5 h-5" />
+                                </a>
+                            )}
+                            {resolvedImdbId && (
+                                <a
+                                    href={`https://www.imdb.com/title/${resolvedImdbId}/awards`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="View full awards on IMDb"
+                                    aria-label="View full awards on IMDb"
+                                    className="inline-flex items-center opacity-85 hover:opacity-100 hover:scale-105 transition-all"
+                                >
+                                    <IMDbIcon className="w-8 h-4" />
+                                </a>
+                            )}
+                        </div>
                     </div>
 
                     {awards && (

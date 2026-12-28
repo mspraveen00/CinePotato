@@ -147,3 +147,33 @@ export async function fetchWikidataTechnical(wikidataId?: string | null): Promis
         filmingLocations: locations.size > 0 ? Array.from(locations) : undefined,
     };
 }
+
+/**
+ * Resolves the exact English Wikipedia URL for a Wikidata Q-ID via wbgetentities sitelinks.
+ */
+export async function fetchWikipediaUrl(wikidataId?: string | null): Promise<string | undefined> {
+    if (!wikidataId || !/^Q\d+$/.test(wikidataId)) {
+        return undefined;
+    }
+
+    const url = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${wikidataId}&props=sitelinks/urls&sitefilter=enwiki&format=json`;
+
+    try {
+        const res = await fetch(url, {
+            signal: AbortSignal.timeout(3000),
+            headers: {
+                'User-Agent': 'CinePotato/1.0 (https://github.com/CinePotato)',
+                Accept: 'application/json',
+            },
+            next: { revalidate: 86400 },
+        });
+        if (!res.ok) return undefined;
+
+        const data = (await res.json()) as {
+            entities?: Record<string, { sitelinks?: { enwiki?: { url?: string } } }>;
+        };
+        return data.entities?.[wikidataId]?.sitelinks?.enwiki?.url;
+    } catch {
+        return undefined;
+    }
+}
