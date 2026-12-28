@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Star, X, Trash2 } from 'lucide-react';
+import { Star, X, Trash2, Eye } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getResizedImage } from '@/lib/image-utils';
 
@@ -14,10 +14,12 @@ export interface RatingModalProps {
     posterPath?: string;
     releaseYear?: number;
     currentRating?: number; // 0.0 to 10.0 or undefined
+    isWatched?: boolean;
     imdbRating?: number | string;
     tmdbRating?: number | string;
     onSaveRating: (rating: number) => void;
     onRemoveRating?: () => void;
+    onMarkAsWatched?: () => void;
 }
 
 export function getRatingTier(score: number) {
@@ -159,10 +161,12 @@ export default function RatingModal({
     posterPath,
     releaseYear,
     currentRating,
+    isWatched,
     imdbRating,
     tmdbRating,
     onSaveRating,
-    onRemoveRating
+    onRemoveRating,
+    onMarkAsWatched
 }: RatingModalProps) {
     // 1. Initial rating starts at 0.0 if not rated yet
     const [score, setScore] = useState<number>(currentRating !== undefined ? currentRating : 0.0);
@@ -606,38 +610,54 @@ export default function RatingModal({
                     </div>
 
                     {/* Footer Actions */}
-                    <div className="relative flex items-center gap-3 pt-3 mt-1 border-t border-neutral-800/60 z-10">
-                        {currentRating !== undefined && onRemoveRating && (
+                    <div className="relative flex flex-col gap-2.5 pt-3 mt-1 border-t border-neutral-800/60 z-10">
+                        <div className="flex items-center gap-3">
+                            {currentRating !== undefined && onRemoveRating && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        onRemoveRating();
+                                        onClose();
+                                    }}
+                                    className="p-2.5 rounded-xl bg-neutral-900/90 hover:bg-red-500/15 text-neutral-400 hover:text-red-400 border border-neutral-800 hover:border-red-500/40 transition-colors shrink-0 cursor-pointer"
+                                    title="Remove rating (keep as Watched)"
+                                >
+                                    <Trash2 size={18} />
+                                </button>
+                            )}
+
                             <button
                                 type="button"
                                 onClick={() => {
-                                    onRemoveRating();
+                                    onSaveRating(score);
                                     onClose();
                                 }}
-                                className="p-2.5 rounded-xl bg-neutral-900/90 hover:bg-red-500/15 text-neutral-400 hover:text-red-400 border border-neutral-800 hover:border-red-500/40 transition-colors shrink-0 cursor-pointer"
-                                title="Remove your rating"
+                                className={cn(
+                                    "flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-white font-bold text-sm md:text-base shadow-lg transition-all duration-300 active:scale-[0.98] bg-gradient-to-r hover:opacity-95 cursor-pointer",
+                                    tier.btnGradient
+                                )}
+                                style={{
+                                    boxShadow: `0 0 20px ${tier.glowColor}`
+                                }}
                             >
-                                <Trash2 size={18} />
+                                <Star size={18} className="fill-white" />
+                                <span>Confirm {score.toFixed(1)} Rating</span>
+                            </button>
+                        </div>
+
+                        {currentRating === undefined && !isWatched && onMarkAsWatched && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    onMarkAsWatched();
+                                    onClose();
+                                }}
+                                className="w-full flex items-center justify-center gap-2 py-2 px-4 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold text-xs md:text-sm transition-colors cursor-pointer"
+                            >
+                                <Eye size={15} />
+                                <span>Mark as Watched (No Rating)</span>
                             </button>
                         )}
-
-                        <button
-                            type="button"
-                            onClick={() => {
-                                onSaveRating(score);
-                                onClose();
-                            }}
-                            className={cn(
-                                "flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-white font-bold text-sm md:text-base shadow-lg transition-all duration-300 active:scale-[0.98] bg-gradient-to-r hover:opacity-95 cursor-pointer",
-                                tier.btnGradient
-                            )}
-                            style={{
-                                boxShadow: `0 0 20px ${tier.glowColor}`
-                            }}
-                        >
-                            <Star size={18} className="fill-white" />
-                            <span>Confirm {score.toFixed(1)} Rating</span>
-                        </button>
                     </div>
                 </motion.div>
             </motion.div>

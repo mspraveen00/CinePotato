@@ -26,8 +26,29 @@ export interface ListItem {
     rating_tmdb?: number;
     rating_user?: number; // 0-10 or undefined
 
+    // Watched Status
+    watched?: boolean;
+
     genres?: string[];
     added_at: number; // Timestamp for sorting
+    custom_href?: string;
+}
+
+export interface UserListItemInput {
+    id: number | string;
+    title: string;
+    poster_path?: string;
+    backdrop_path?: string;
+    media_type?: MediaType;
+    release_year?: number;
+    runtime_or_episodes?: string;
+    content_rating?: string;
+    rating_imdb?: number;
+    rating_metacritic?: number;
+    rating_rotten_tomatoes?: number;
+    rating_popcornmeter?: number;
+    rating_tmdb?: number;
+    genres?: string[];
     custom_href?: string;
 }
 
@@ -40,6 +61,7 @@ export interface FilterState {
     userRating: number[]; // Integers 1-10
     genres: string[];
     keywords: string[];
+    ratingStatus?: 'all' | 'rated' | 'unrated';
 }
 
 export interface UserList {
@@ -72,31 +94,21 @@ interface UserListsContextType {
     // Item Actions
     moveItem: (itemId: number, fromListId: string, toListId: string) => void;
     copyItem: (item: ListItem, toListId: string) => void;
+    removeItemFromList: (itemId: number | string, listId: string, mediaType?: MediaType) => void;
     updateListOrder: (listId: string, info: { activeId: number; overId: number }) => void; // For drag and drop
 
     // View & Filter Actions
     setListViewMode: (listId: string, mode: ViewMode) => void;
     setListFilters: (listId: string, filters: Partial<FilterState>) => void;
 
+    // Watched Actions
+    isWatched: (itemId: number | string, mediaType?: MediaType) => boolean;
+    markAsWatched: (item: UserListItemInput) => void;
+    unmarkAsWatched: (itemId: number | string, mediaType?: MediaType) => void;
+
     // Rating Actions
     getUserRating: (itemId: number | string, mediaType?: MediaType) => number | undefined;
-    setUserRating: (item: {
-        id: number | string;
-        title: string;
-        poster_path?: string;
-        backdrop_path?: string;
-        media_type?: MediaType;
-        release_year?: number;
-        runtime_or_episodes?: string;
-        content_rating?: string;
-        rating_imdb?: number;
-        rating_metacritic?: number;
-        rating_rotten_tomatoes?: number;
-        rating_popcornmeter?: number;
-        rating_tmdb?: number;
-        genres?: string[];
-        custom_href?: string;
-    }, rating: number) => void;
+    setUserRating: (item: UserListItemInput, rating: number) => void;
     removeUserRating: (itemId: number | string, mediaType?: MediaType) => void;
 
     // Bulk Import
@@ -153,10 +165,20 @@ const DEFAULT_FILTERS: FilterState = {
     mediaTypes: [],
     userRating: [],
     genres: [],
-    keywords: []
+    keywords: [],
+    ratingStatus: 'all'
 };
 
 const INITIAL_LISTS: UserList[] = [
+    {
+        id: "watched",
+        name: "Watched",
+        type: "system",
+        items: [],
+        description: "Everything you've watched (rated and unrated)",
+        viewMode: 'wide',
+        filters: { ...DEFAULT_FILTERS, sort: 'manual', ratingStatus: 'all' }
+    },
     {
         id: "ratings",
         name: "Ratings",
@@ -186,6 +208,90 @@ const INITIAL_LISTS: UserList[] = [
     }
 ];
 
+const SYSTEM_LIST_ORDER = ['watched', 'ratings', 'favourites', 'bucketlist'];
+
+const ensureSystemListsAndBackfill = (rawLists: UserList[]): UserList[] => {
+    const cleaned = sanitizeLists(rawLists);
+    const merged = [...cleaned];
+
+    // Ensure all system lists exist
+    for (const sysId of SYSTEM_LIST_ORDER) {
+        if (!merged.some(l => l.id === sysId)) {
+            const defaultSysList = INITIAL_LISTS.find(l => l.id === sysId);
+            if (defaultSysList) {
+                merged.push({ ...defaultSysList, items: [] });
+            }
+        }
+    }
+
+    // Backfill: ensure every rated item is also in `watched` and marked `watched: true`
+    const ratingsList = merged.find(l => l.id === 'ratings');
+    const watchedList = merged.find(l => l.id === 'watched');
+
+    if (ratingsList && watchedList) {
+        const watchedKeySet = new Set(watchedList.items.map(i => `${i.media_type}:${i.id}`));
+        const missingFromWatched: ListItem[] = [];
+
+        for (const rItem of ratingsList.items) {
+            const key = `${rItem.media_type}:${rItem.id}`;
+            if (!watchedKeySet.has(key)) {
+                missingFromWatched.push({ ...rItem, watched: true });
+                watchedKeySet.add(key);
+            }
+        }
+
+        // Map of rated items for syncing rating_user & watched flag
+        const ratedMap = new Map<string, ListItem>();
+        for (const rItem of ratingsList.items) {
+            ratedMap.set(`${rItem.media_type}:${rItem.id}`, rItem);
+        }
+
+        const updatedWatchedItems = [
+            ...watchedList.items.map(wItem => {
+                const rated = ratedMap.get(`${wItem.media_type}:${wItem.id}`);
+                if (rated && rated.rating_user !== undefined) {
+                    return { ...wItem, watched: true, rating_user: rated.rating_user };
+                }
+                return { ...wItem, watched: true };
+            }),
+            ...missingFromWatched
+        ];
+
+        const allWatchedKeys = new Set(updatedWatchedItems.map(i => `${i.media_type}:${i.id}`));
+
+        for (let i = 0; i < merged.length; i++) {
+            const list = merged[i];
+            if (list.id === 'watched') {
+                merged[i] = { ...list, items: updatedWatchedItems };
+            } else if (list.id === 'ratings') {
+                merged[i] = {
+                    ...list,
+                    items: list.items.map(item => ({ ...item, watched: true }))
+                };
+            } else {
+                merged[i] = {
+                    ...list,
+                    items: list.items.map(item => {
+                        const key = `${item.media_type}:${item.id}`;
+                        if (allWatchedKeys.has(key) && !item.watched) {
+                            return { ...item, watched: true };
+                        }
+                        return item;
+                    })
+                };
+            }
+        }
+    }
+
+    // Keep system lists in canonical order followed by custom lists
+    const systemLists = SYSTEM_LIST_ORDER
+        .map(id => merged.find(l => l.id === id))
+        .filter((l): l is UserList => Boolean(l));
+    const customLists = merged.filter(l => l.type !== 'system' && !SYSTEM_LIST_ORDER.includes(l.id));
+
+    return [...systemLists, ...customLists];
+};
+
 const UserListsContext = createContext<UserListsContextType | undefined>(undefined);
 
 export function UserListsProvider({ children }: { children: ReactNode }) {
@@ -203,7 +309,7 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
         if (saved) {
             try {
                 const parsed = JSON.parse(saved);
-                setLists(sanitizeLists(parsed));
+                setLists(ensureSystemListsAndBackfill(parsed));
             } catch (e) {
                 console.error("Failed to load lists from localStorage", e);
             }
@@ -240,19 +346,7 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
                         items: Array.isArray(row.items) ? (row.items as ListItem[]).filter(item => !isDummyItem(item)) : []
                     }));
 
-                    // Ensure all system lists exist even if user doesn't have them yet
-                    const systemListIds = ['ratings', 'favourites', 'bucketlist'];
-                    const mergedLists = [...cloudLists];
-                    for (const sysId of systemListIds) {
-                        if (!mergedLists.some(l => l.id === sysId)) {
-                            const defaultSysList = INITIAL_LISTS.find(l => l.id === sysId);
-                            if (defaultSysList) {
-                                mergedLists.push({ ...defaultSysList, items: [] });
-                            }
-                        }
-                    }
-
-                    setLists(mergedLists);
+                    setLists(ensureSystemListsAndBackfill(cloudLists));
                 } else {
                     // First time login with no cloud lists yet: upload current local lists
                     await uploadListsToCloud(lists, user.id);
@@ -405,6 +499,16 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
         }));
     };
 
+    const removeItemFromList = (itemId: number | string, listId: string, mediaType?: MediaType) => {
+        setLists(prev => prev.map(list => {
+            if (list.id !== listId) return list;
+            return {
+                ...list,
+                items: list.items.filter(i => !matchesListItem(i, itemId, mediaType))
+            };
+        }));
+    };
+
     const updateListOrder = (listId: string, info: { activeId: number; overId: number }) => {
         setLists(prev => prev.map(list => {
             if (list.id !== listId) return list;
@@ -422,6 +526,99 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
         }));
     };
 
+    const buildListItemFromInput = (itemData: UserListItemInput, overrides?: Partial<ListItem>): ListItem => {
+        const numId = typeof itemData.id === 'string' ? parseInt(itemData.id, 10) : itemData.id;
+        return {
+            id: numId,
+            title: itemData.title,
+            poster_path: itemData.poster_path || '',
+            backdrop_path: itemData.backdrop_path,
+            media_type: itemData.media_type || 'movie',
+            release_year: itemData.release_year,
+            runtime_or_episodes: itemData.runtime_or_episodes,
+            content_rating: itemData.content_rating,
+            rating_imdb: itemData.rating_imdb,
+            rating_metacritic: itemData.rating_metacritic,
+            rating_rotten_tomatoes: itemData.rating_rotten_tomatoes,
+            rating_popcornmeter: itemData.rating_popcornmeter,
+            rating_tmdb: itemData.rating_tmdb,
+            genres: itemData.genres,
+            custom_href: itemData.custom_href,
+            added_at: Date.now(),
+            ...overrides
+        };
+    };
+
+    const isWatched = (itemId: number | string, mediaType?: MediaType): boolean => {
+        const watchedList = lists.find(l => l.id === 'watched');
+        if (watchedList?.items.some(i => matchesListItem(i, itemId, mediaType))) {
+            return true;
+        }
+        const ratingsList = lists.find(l => l.id === 'ratings');
+        if (ratingsList?.items.some(i => matchesListItem(i, itemId, mediaType) && i.rating_user !== undefined)) {
+            return true;
+        }
+        return false;
+    };
+
+    const markAsWatched = (itemData: UserListItemInput) => {
+        const targetMediaType = itemData.media_type || 'movie';
+
+        setLists(prev => {
+            return prev.map(list => {
+                if (list.id === 'watched') {
+                    const existingIndex = list.items.findIndex(i => matchesListItem(i, itemData.id, targetMediaType));
+                    if (existingIndex !== -1) {
+                        const updatedItems = [...list.items];
+                        updatedItems[existingIndex] = {
+                            ...updatedItems[existingIndex],
+                            watched: true,
+                            poster_path: itemData.poster_path || updatedItems[existingIndex].poster_path,
+                            backdrop_path: itemData.backdrop_path || updatedItems[existingIndex].backdrop_path,
+                            custom_href: itemData.custom_href || updatedItems[existingIndex].custom_href,
+                        };
+                        return { ...list, items: updatedItems };
+                    }
+                    const newItem = buildListItemFromInput(itemData, { watched: true });
+                    return { ...list, items: [newItem, ...list.items] };
+                } else {
+                    const hasItem = list.items.some(i => matchesListItem(i, itemData.id, targetMediaType));
+                    if (!hasItem) return list;
+                    return {
+                        ...list,
+                        items: list.items.map(i =>
+                            matchesListItem(i, itemData.id, targetMediaType)
+                                ? { ...i, watched: true }
+                                : i
+                        )
+                    };
+                }
+            });
+        });
+    };
+
+    const unmarkAsWatched = (itemId: number | string, mediaType?: MediaType) => {
+        setLists(prev => {
+            return prev.map(list => {
+                if (list.id === 'watched' || list.id === 'ratings') {
+                    return {
+                        ...list,
+                        items: list.items.filter(i => !matchesListItem(i, itemId, mediaType))
+                    };
+                } else {
+                    return {
+                        ...list,
+                        items: list.items.map(i =>
+                            matchesListItem(i, itemId, mediaType)
+                                ? { ...i, watched: false, rating_user: undefined }
+                                : i
+                        )
+                    };
+                }
+            });
+        });
+    };
+
     const getUserRating = (itemId: number | string, mediaType?: MediaType): number | undefined => {
         const ratingsList = lists.find(l => l.id === 'ratings');
         const ratedItem = ratingsList?.items.find(i => matchesListItem(i, itemId, mediaType));
@@ -437,75 +634,39 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
         return undefined;
     };
 
-    const setUserRating = (
-        itemData: {
-            id: number | string;
-            title: string;
-            poster_path?: string;
-            backdrop_path?: string;
-            media_type?: MediaType;
-            release_year?: number;
-            runtime_or_episodes?: string;
-            content_rating?: string;
-            rating_imdb?: number;
-            rating_metacritic?: number;
-            rating_rotten_tomatoes?: number;
-            rating_popcornmeter?: number;
-            rating_tmdb?: number;
-            genres?: string[];
-            custom_href?: string;
-        },
-        rating: number
-    ) => {
-        const numId = typeof itemData.id === 'string' ? parseInt(itemData.id, 10) : itemData.id;
+    const setUserRating = (itemData: UserListItemInput, rating: number) => {
         const cleanRating = Math.round(rating * 10) / 10;
         const targetMediaType = itemData.media_type || 'movie';
 
         setLists(prev => {
             return prev.map(list => {
-                if (list.id === 'ratings') {
+                if (list.id === 'ratings' || list.id === 'watched') {
                     const existingIndex = list.items.findIndex(i => matchesListItem(i, itemData.id, targetMediaType));
                     if (existingIndex !== -1) {
                         const updatedItems = [...list.items];
                         updatedItems[existingIndex] = {
                             ...updatedItems[existingIndex],
                             rating_user: cleanRating,
+                            watched: true,
                             poster_path: itemData.poster_path || updatedItems[existingIndex].poster_path,
                             backdrop_path: itemData.backdrop_path || updatedItems[existingIndex].backdrop_path,
                             custom_href: itemData.custom_href || updatedItems[existingIndex].custom_href,
-                            added_at: Date.now()
+                            added_at: list.id === 'ratings' ? Date.now() : updatedItems[existingIndex].added_at
                         };
                         return { ...list, items: updatedItems };
                     } else {
-                        const newItem: ListItem = {
-                            id: numId,
-                            title: itemData.title,
-                            poster_path: itemData.poster_path || '',
-                            backdrop_path: itemData.backdrop_path,
-                            media_type: targetMediaType,
-                            release_year: itemData.release_year,
-                            runtime_or_episodes: itemData.runtime_or_episodes,
-                            content_rating: itemData.content_rating,
-                            rating_imdb: itemData.rating_imdb,
-                            rating_metacritic: itemData.rating_metacritic,
-                            rating_rotten_tomatoes: itemData.rating_rotten_tomatoes,
-                            rating_popcornmeter: itemData.rating_popcornmeter,
-                            rating_tmdb: itemData.rating_tmdb,
-                            rating_user: cleanRating,
-                            genres: itemData.genres,
-                            custom_href: itemData.custom_href,
-                            added_at: Date.now()
-                        };
+                        const newItem = buildListItemFromInput(itemData, { rating_user: cleanRating, watched: true });
                         return { ...list, items: [newItem, ...list.items] };
                     }
                 } else {
+                    // Never auto-remove from bucketlist (user may keep for rewatch)
                     const hasItem = list.items.some(i => matchesListItem(i, itemData.id, targetMediaType));
                     if (!hasItem) return list;
                     return {
                         ...list,
                         items: list.items.map(i =>
                             matchesListItem(i, itemData.id, targetMediaType)
-                                ? { ...i, rating_user: cleanRating }
+                                ? { ...i, rating_user: cleanRating, watched: true }
                                 : i
                         )
                     };
@@ -521,6 +682,16 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
                     return {
                         ...list,
                         items: list.items.filter(i => !matchesListItem(i, itemId, mediaType))
+                    };
+                } else if (list.id === 'watched') {
+                    // Keep item in Watched as unrated when rating is removed
+                    return {
+                        ...list,
+                        items: list.items.map(i =>
+                            matchesListItem(i, itemId, mediaType)
+                                ? { ...i, rating_user: undefined, watched: true }
+                                : i
+                        )
                     };
                 } else {
                     return {
@@ -606,15 +777,42 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
                     return { ...list, items: merged };
                 }
 
+                // When importing to Ratings, also mirror items into Watched
+                if (targetListId === 'ratings' && list.id === 'watched') {
+                    const watchedMap = new Map<string, ListItem>();
+                    for (const existing of list.items) {
+                        watchedMap.set(`${existing.media_type}:${existing.id}`, existing);
+                    }
+                    const newToWatched: ListItem[] = [];
+                    for (const item of [...itemsToAdd, ...itemsToUpdate]) {
+                        const key = `${item.media_type}:${item.id}`;
+                        const existing = watchedMap.get(key);
+                        if (existing) {
+                            watchedMap.set(key, {
+                                ...existing,
+                                watched: true,
+                                rating_user: item.rating_user !== undefined ? item.rating_user : existing.rating_user
+                            });
+                        } else {
+                            newToWatched.push({ ...item, watched: true });
+                        }
+                    }
+                    const updatedExisting = list.items.map(existing => {
+                        const key = `${existing.media_type}:${existing.id}`;
+                        return watchedMap.get(key) || existing;
+                    });
+                    return { ...list, items: [...newToWatched, ...updatedExisting] };
+                }
+
                 // Sync rating_user onto matching items in other lists when importing ratings
                 if (ratingSyncMap.size > 0) {
                     let changed = false;
                     const syncedItems = list.items.map(existing => {
                         const key = `${existing.media_type}:${existing.id}`;
                         const newRating = ratingSyncMap.get(key);
-                        if (newRating !== undefined && existing.rating_user !== newRating) {
+                        if (newRating !== undefined && (existing.rating_user !== newRating || !existing.watched)) {
                             changed = true;
-                            return { ...existing, rating_user: newRating };
+                            return { ...existing, rating_user: newRating, watched: true };
                         }
                         return existing;
                     });
@@ -670,7 +868,11 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
             setListFilters,
             moveItem,
             copyItem,
+            removeItemFromList,
             updateListOrder,
+            isWatched,
+            markAsWatched,
+            unmarkAsWatched,
             getUserRating,
             setUserRating,
             removeUserRating,

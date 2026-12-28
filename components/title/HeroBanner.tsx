@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { motion, useScroll, useTransform } from 'framer-motion';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { motion, useScroll, useTransform, AnimatePresence } from 'framer-motion';
 import useEmblaCarousel from 'embla-carousel-react';
-import { MoreVertical, Star, Play, ArrowLeft } from 'lucide-react';
+import { MoreVertical, Star, Play, ArrowLeft, Eye, EyeOff, Heart, Bookmark, ListPlus, Check, Plus, Link2 } from 'lucide-react';
 import Link from 'next/link';
 import { HeroBannerProps } from '@/types/title';
 import { cn } from '@/lib/utils';
@@ -11,7 +11,7 @@ import { getResizedImage } from '@/lib/image-utils';
 import { IMDbIcon, TMDBLogo, MetacriticIcon, RottenTomatoesIcon, IGDBIcon } from '@/components/user/RatingIcons';
 import BackdropGallery from './BackdropGallery';
 import TrailerModal from './TrailerModal';
-import { useUserLists } from '@/lib/store/user-lists-store';
+import { useUserLists, MediaType } from '@/lib/store/user-lists-store';
 import RatingModal, { getRatingTier } from '@/components/rating/RatingModal';
 
 export default function HeroBanner({ titleDetail }: HeroBannerProps) {
@@ -76,11 +76,121 @@ export default function HeroBanner({ titleDetail }: HeroBannerProps) {
         }
     };
 
-    // User Rating State & Integration
-    const { getUserRating, setUserRating, removeUserRating } = useUserLists();
+    // User Rating, Watched & Lists State Integration
+    const {
+        lists,
+        createList,
+        copyItem,
+        removeItemFromList,
+        getUserRating,
+        setUserRating,
+        removeUserRating,
+        isWatched,
+        markAsWatched,
+        unmarkAsWatched
+    } = useUserLists();
     const [isRatingModalOpen, setIsRatingModalOpen] = useState(false);
-    const userRating = getUserRating(id);
+    const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+    const [showCustomListsSubmenu, setShowCustomListsSubmenu] = useState(false);
+    const [linkCopied, setLinkCopied] = useState(false);
+    const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+    const resolvedMediaType: MediaType = mediaType === 'game' ? 'game' : (mediaType || 'movie');
+    const numId = typeof id === 'string' ? parseInt(id, 10) : id;
+    const userRating = getUserRating(id, resolvedMediaType);
+    const titleIsWatched = isWatched(id, resolvedMediaType);
     const userRatingTier = userRating !== undefined ? getRatingTier(userRating) : null;
+
+    const customLists = lists.filter(l => l.type === 'custom');
+    const isInList = (listId: string) => {
+        const list = lists.find(l => l.id === listId);
+        return Boolean(list?.items.some(i => (i.id === numId || String(i.id) === String(id)) && (!i.media_type || i.media_type === resolvedMediaType)));
+    };
+    const isFavourite = isInList('favourites');
+    const isInBucketList = isInList('bucketlist');
+
+    const buildUserListItem = () => ({
+        id,
+        title: mediaType === 'episode' && seriesTitle
+            ? `${seriesTitle}: S${seasonNumber}E${episodeNumber} - ${title}`
+            : title,
+        poster_path: posterPath,
+        backdrop_path: backdropImages?.[0],
+        media_type: resolvedMediaType,
+        release_year: releaseYear,
+        runtime_or_episodes: runtime,
+        rating_imdb: omdbRatings?.imdb ? parseFloat(omdbRatings.imdb) : undefined,
+        rating_tmdb: rating,
+        genres,
+        custom_href: mediaType === 'episode' && seriesId && seasonNumber && episodeNumber
+            ? `/tv/${seriesId}/season/${seasonNumber}/episode/${episodeNumber}`
+            : undefined
+    });
+
+    const toggleListMembership = (listId: string) => {
+        if (isInList(listId)) {
+            removeItemFromList(id, listId, resolvedMediaType);
+        } else {
+            const input = buildUserListItem();
+            copyItem({
+                ...input,
+                id: numId,
+                poster_path: input.poster_path || '',
+                media_type: resolvedMediaType,
+                rating_user: userRating,
+                watched: titleIsWatched || undefined,
+                added_at: Date.now()
+            }, listId);
+        }
+    };
+
+    const handleToggleWatched = () => {
+        if (titleIsWatched) {
+            if (userRating !== undefined) {
+                const confirmed = window.confirm(`Remove "${title}" from Watched? This will also remove your ${userRating.toFixed(1)} rating.`);
+                if (!confirmed) return;
+            }
+            unmarkAsWatched(id, resolvedMediaType);
+        } else {
+            markAsWatched(buildUserListItem());
+        }
+        setIsMoreMenuOpen(false);
+    };
+
+    const handleCopyLink = async () => {
+        try {
+            await navigator.clipboard.writeText(window.location.href);
+            setLinkCopied(true);
+            setTimeout(() => setLinkCopied(false), 1800);
+        } catch {
+            // Fallback silently if clipboard unavailable
+        }
+    };
+
+    // Close More menu on outside click or Escape
+    useEffect(() => {
+        if (!isMoreMenuOpen) return;
+
+        const handleOutsideClick = (e: MouseEvent) => {
+            if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+                setIsMoreMenuOpen(false);
+                setShowCustomListsSubmenu(false);
+            }
+        };
+        const handleEscape = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setIsMoreMenuOpen(false);
+                setShowCustomListsSubmenu(false);
+            }
+        };
+
+        document.addEventListener('mousedown', handleOutsideClick);
+        window.addEventListener('keydown', handleEscape);
+        return () => {
+            document.removeEventListener('mousedown', handleOutsideClick);
+            window.removeEventListener('keydown', handleEscape);
+        };
+    }, [isMoreMenuOpen]);
 
     // Trailer Modal State
     const [isTrailerOpen, setIsTrailerOpen] = useState(false);
@@ -207,15 +317,176 @@ export default function HeroBanner({ titleDetail }: HeroBannerProps) {
 
             {/* Context Menu / 3-Dots */}
             <motion.div
+                ref={moreMenuRef}
                 className="absolute top-4 right-4 md:top-6 md:right-6 z-40"
                 style={{ opacity: contentOpacity, y: contentY }}
             >
                 <button
-                    className="flex items-center justify-center w-10 h-10 rounded-full bg-neutral-800/50 backdrop-blur-md border border-neutral-600/50 text-white hover:bg-neutral-700/80 hover:border-neutral-500 transition-all pointer-events-auto"
+                    onClick={() => {
+                        setIsMoreMenuOpen(prev => !prev);
+                        if (isMoreMenuOpen) setShowCustomListsSubmenu(false);
+                    }}
+                    className={cn(
+                        "flex items-center justify-center w-10 h-10 rounded-full bg-neutral-800/50 backdrop-blur-md border border-neutral-600/50 text-white hover:bg-neutral-700/80 hover:border-neutral-500 transition-all pointer-events-auto cursor-pointer",
+                        isMoreMenuOpen && "bg-neutral-700/90 border-neutral-400"
+                    )}
                     title="More Options"
+                    aria-expanded={isMoreMenuOpen}
+                    aria-haspopup="menu"
                 >
                     <MoreVertical size={20} className="hover:text-primary transition-colors" />
                 </button>
+
+                <AnimatePresence>
+                    {isMoreMenuOpen && (
+                        <motion.div
+                            role="menu"
+                            initial={{ opacity: 0, scale: 0.95, y: -6 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: -6 }}
+                            transition={{ duration: 0.14 }}
+                            className="absolute right-0 mt-2 w-60 rounded-2xl bg-neutral-950/95 backdrop-blur-xl border border-neutral-800 shadow-[0_16px_48px_rgba(0,0,0,0.85)] overflow-hidden pointer-events-auto p-1.5"
+                        >
+                            {/* Watched Toggle */}
+                            <button
+                                role="menuitem"
+                                onClick={handleToggleWatched}
+                                className={cn(
+                                    "w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer",
+                                    titleIsWatched
+                                        ? "text-emerald-300 hover:bg-emerald-500/15"
+                                        : "text-neutral-200 hover:bg-neutral-800/80"
+                                )}
+                            >
+                                <span className="flex items-center gap-2.5">
+                                    {titleIsWatched ? (
+                                        <EyeOff size={16} className="text-emerald-400 shrink-0" />
+                                    ) : (
+                                        <Eye size={16} className="text-emerald-400 shrink-0" />
+                                    )}
+                                    <span>{titleIsWatched ? 'Remove from Watched' : 'Mark as Watched'}</span>
+                                </span>
+                                {titleIsWatched && <Check size={14} className="text-emerald-400 shrink-0" />}
+                            </button>
+
+                            {/* Rate / Edit Rating */}
+                            <button
+                                role="menuitem"
+                                onClick={() => {
+                                    setIsMoreMenuOpen(false);
+                                    setIsRatingModalOpen(true);
+                                }}
+                                className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-neutral-200 hover:bg-neutral-800/80 transition-colors cursor-pointer"
+                            >
+                                <span className="flex items-center gap-2.5">
+                                    <Star size={16} className={cn("text-amber-400 shrink-0", userRating !== undefined && "fill-amber-400")} />
+                                    <span>{userRating !== undefined ? `Edit Rating (${userRating.toFixed(1)})` : 'Rate Title'}</span>
+                                </span>
+                            </button>
+
+                            <div className="my-1 border-t border-neutral-800/80" />
+
+                            {/* Favourites */}
+                            <button
+                                role="menuitem"
+                                onClick={() => toggleListMembership('favourites')}
+                                className={cn(
+                                    "w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer",
+                                    isFavourite
+                                        ? "text-rose-300 hover:bg-rose-500/15"
+                                        : "text-neutral-200 hover:bg-neutral-800/80"
+                                )}
+                            >
+                                <span className="flex items-center gap-2.5">
+                                    <Heart size={16} className={cn("shrink-0", isFavourite ? "text-rose-400 fill-rose-400" : "text-neutral-400")} />
+                                    <span>{isFavourite ? 'In Favourites' : 'Add to Favourites'}</span>
+                                </span>
+                                {isFavourite && <Check size={14} className="text-rose-400 shrink-0" />}
+                            </button>
+
+                            {/* BucketList */}
+                            <button
+                                role="menuitem"
+                                onClick={() => toggleListMembership('bucketlist')}
+                                className={cn(
+                                    "w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer",
+                                    isInBucketList
+                                        ? "text-sky-300 hover:bg-sky-500/15"
+                                        : "text-neutral-200 hover:bg-neutral-800/80"
+                                )}
+                            >
+                                <span className="flex items-center gap-2.5">
+                                    <Bookmark size={16} className={cn("shrink-0", isInBucketList ? "text-sky-400 fill-sky-400" : "text-neutral-400")} />
+                                    <span>{isInBucketList ? 'In BucketList' : 'Add to BucketList'}</span>
+                                </span>
+                                {isInBucketList && <Check size={14} className="text-sky-400 shrink-0" />}
+                            </button>
+
+                            {/* Add to Custom List (Expandable) */}
+                            <button
+                                role="menuitem"
+                                onClick={() => setShowCustomListsSubmenu(prev => !prev)}
+                                className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-neutral-200 hover:bg-neutral-800/80 transition-colors cursor-pointer"
+                            >
+                                <span className="flex items-center gap-2.5">
+                                    <ListPlus size={16} className="text-neutral-400 shrink-0" />
+                                    <span>Add to list...</span>
+                                </span>
+                                <span className="text-[11px] text-neutral-500">{showCustomListsSubmenu ? '−' : '+'}</span>
+                            </button>
+
+                            {showCustomListsSubmenu && (
+                                <div className="mx-1 mb-1 pl-3 pr-1 py-1 border-l border-neutral-800 space-y-0.5 max-h-40 overflow-y-auto">
+                                    {customLists.length === 0 ? (
+                                        <p className="px-2 py-1 text-xs text-neutral-500">No custom lists yet</p>
+                                    ) : (
+                                        customLists.map(customList => {
+                                            const inCustom = isInList(customList.id);
+                                            return (
+                                                <button
+                                                    key={customList.id}
+                                                    onClick={() => toggleListMembership(customList.id)}
+                                                    className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs font-medium text-neutral-300 hover:bg-neutral-800/80 hover:text-white transition-colors cursor-pointer"
+                                                >
+                                                    <span className="truncate">{customList.name}</span>
+                                                    {inCustom && <Check size={13} className="text-emerald-400 shrink-0" />}
+                                                </button>
+                                            );
+                                        })
+                                    )}
+                                    <button
+                                        onClick={() => {
+                                            const name = window.prompt("Enter new list name:");
+                                            if (name?.trim()) {
+                                                createList(name.trim());
+                                            }
+                                        }}
+                                        className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold text-amber-400 hover:bg-amber-500/10 transition-colors cursor-pointer"
+                                    >
+                                        <Plus size={13} />
+                                        <span>New list</span>
+                                    </button>
+                                </div>
+                            )}
+
+                            <div className="my-1 border-t border-neutral-800/80" />
+
+                            {/* Copy Link */}
+                            <button
+                                role="menuitem"
+                                onClick={handleCopyLink}
+                                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-neutral-200 hover:bg-neutral-800/80 transition-colors cursor-pointer"
+                            >
+                                {linkCopied ? (
+                                    <Check size={16} className="text-emerald-400 shrink-0" />
+                                ) : (
+                                    <Link2 size={16} className="text-neutral-400 shrink-0" />
+                                )}
+                                <span>{linkCopied ? 'Link copied!' : 'Copy link'}</span>
+                            </button>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
             </motion.div>
 
             {/* Sticky Header (Hidden initially) */}
@@ -595,29 +866,17 @@ export default function HeroBanner({ titleDetail }: HeroBannerProps) {
                 posterPath={currentPoster || posterPath}
                 releaseYear={releaseYear}
                 currentRating={userRating}
+                isWatched={titleIsWatched}
                 imdbRating={omdbRatings?.imdb}
                 tmdbRating={rating ? rating.toFixed(1) : undefined}
                 onSaveRating={(newRating) => {
-                    setUserRating({
-                        id,
-                        title: mediaType === 'episode' && seriesTitle
-                            ? `${seriesTitle}: S${seasonNumber}E${episodeNumber} - ${title}`
-                            : title,
-                        poster_path: posterPath,
-                        backdrop_path: backdropImages?.[0],
-                        media_type: mediaType === 'game' ? 'game' : (mediaType || 'movie'),
-                        release_year: releaseYear,
-                        runtime_or_episodes: runtime,
-                        rating_imdb: omdbRatings?.imdb ? parseFloat(omdbRatings.imdb) : undefined,
-                        rating_tmdb: rating,
-                        genres,
-                        custom_href: mediaType === 'episode' && seriesId && seasonNumber && episodeNumber
-                            ? `/tv/${seriesId}/season/${seasonNumber}/episode/${episodeNumber}`
-                            : undefined
-                    }, newRating);
+                    setUserRating(buildUserListItem(), newRating);
                 }}
                 onRemoveRating={() => {
-                    removeUserRating(id);
+                    removeUserRating(id, resolvedMediaType);
+                }}
+                onMarkAsWatched={() => {
+                    markAsWatched(buildUserListItem());
                 }}
             />
 

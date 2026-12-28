@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronRight, Eye, Star } from 'lucide-react';
 import { UserList, getItemHref } from '@/lib/store/user-lists-store';
 import { cn } from '@/lib/utils';
 import { getMediaImageUrl } from '@/lib/image-utils';
@@ -54,6 +54,21 @@ export function SystemListPreview({ list }: SystemListPreviewProps) {
                                             No Image
                                         </div>
                                     )}
+
+                                    {item.rating_user !== undefined ? (
+                                        <div className="absolute top-2 left-2 flex items-center gap-1 bg-black/75 border border-primary/50 backdrop-blur-md px-1.5 py-0.5 rounded text-[11px] text-primary font-bold z-10 font-mono shadow-md">
+                                            <Star className="w-3 h-3 text-primary fill-primary" />
+                                            {Number.isInteger(item.rating_user) ? item.rating_user : item.rating_user.toFixed(1)}
+                                        </div>
+                                    ) : item.watched ? (
+                                        <div
+                                            className="absolute bottom-2 left-2 flex items-center gap-1 bg-black/75 border border-emerald-500/40 backdrop-blur-md px-1.5 py-0.5 rounded text-[10px] text-emerald-300 font-semibold z-10 shadow-md"
+                                            title="Watched (unrated)"
+                                        >
+                                            <Eye className="w-3 h-3 text-emerald-400" />
+                                            <span>Watched</span>
+                                        </div>
+                                    ) : null}
                                 </div>
                                 <p className="mt-2 text-sm font-medium text-white truncate group-hover:text-blue-400 transition-colors">{item.title}</p>
                             </Link>

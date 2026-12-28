@@ -77,6 +77,7 @@ function MediaTypeBadge({ type }: { type: MediaType }) {
 }
 
 function getListHref(listId: string): string {
+    if (listId === 'watched') return '/user/watched';
     if (listId === 'ratings') return '/user/ratings';
     if (listId === 'favourites') return '/user/favourites';
     if (listId === 'bucketlist') return '/user/bucketlist';
@@ -569,6 +570,7 @@ export function ImdbImportModal({ isOpen, onClose, defaultListId }: ImdbImportMo
                                         onChange={(e) => setTargetListId(e.target.value)}
                                         className="w-full rounded-xl border border-white/10 bg-neutral-950 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
                                     >
+                                        <option value="watched">Watched (System list)</option>
                                         <option value="ratings">My Ratings (System list)</option>
                                         <option value="bucketlist">BucketList (Watchlist)</option>
                                         <option value="favourites">Favourites</option>

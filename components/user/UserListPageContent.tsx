@@ -45,7 +45,7 @@ export function UserListPageContent({ listId }: UserListPageContentProps) {
 
     // Determine available media types for this list type
     const getAvailableMediaTypes = (): MediaType[] => {
-        if (listId === 'ratings' || listId === 'bucketlist') {
+        if (listId === 'watched' || listId === 'ratings' || listId === 'bucketlist') {
             return ['movie', 'tv', 'episode', 'game'];
         }
         if (listId === 'favourites') {
@@ -77,7 +77,17 @@ export function UserListPageContent({ listId }: UserListPageContentProps) {
 
     // Logic to determine if we show raw order (manual) or filtered/sorted
     const isManualSort = list.filters.sort === 'manual';
-    const hasActiveFilters = list.filters.mediaTypes.length > 0 || list.filters.userRating.length > 0;
+    const ratingStatus = list.filters.ratingStatus || 'all';
+    const hasActiveFilters = list.filters.mediaTypes.length > 0 || list.filters.userRating.length > 0 || (listId === 'watched' && ratingStatus !== 'all');
+
+    // Counts for Watched list tabs (scoped to selected mediaTypes if any)
+    const watchedScopedItems = listId === 'watched'
+        ? (list.filters.mediaTypes.length > 0
+            ? list.items.filter(item => list.filters.mediaTypes.includes(item.media_type))
+            : list.items)
+        : [];
+    const watchedRatedCount = watchedScopedItems.filter(item => item.rating_user !== undefined).length;
+    const watchedUnratedCount = watchedScopedItems.filter(item => item.rating_user === undefined).length;
 
     // If reordering is active, we MUST show manual order and NO filters check should theoretically be enforced 
     // or we only allow reorder if no filters active. 
@@ -92,6 +102,11 @@ export function UserListPageContent({ listId }: UserListPageContentProps) {
             const { mediaTypes, userRating } = list.filters;
 
             if (mediaTypes.length > 0 && !mediaTypes.includes(item.media_type)) return false;
+
+            if (listId === 'watched') {
+                if (ratingStatus === 'rated' && item.rating_user === undefined) return false;
+                if (ratingStatus === 'unrated' && item.rating_user !== undefined) return false;
+            }
 
             if (userRating.length > 0) {
                 const itemRating = item.rating_user || 0;
@@ -168,8 +183,34 @@ export function UserListPageContent({ listId }: UserListPageContentProps) {
 
                 {/* 2. Action Bar: Filters (Left/Right?), Sort, View */}
                 <div className="flex flex-wrap items-center justify-between gap-4 mt-2">
-                    {/* Left: Reorder Toggle (if applicable) or empty space */}
-                    <div>
+                    {/* Left: Watched Status Tabs OR Reorder Toggle */}
+                    <div className="flex items-center gap-2">
+                        {listId === 'watched' && !isReordering && (
+                            <div className="inline-flex items-center bg-neutral-900 border border-neutral-800 rounded-lg p-1 gap-1">
+                                {([
+                                    { key: 'all', label: 'All', count: watchedScopedItems.length },
+                                    { key: 'rated', label: 'Rated', count: watchedRatedCount },
+                                    { key: 'unrated', label: 'Unrated', count: watchedUnratedCount },
+                                ] as const).map(tab => (
+                                    <button
+                                        key={tab.key}
+                                        onClick={() => setListFilters(list.id, { ratingStatus: tab.key })}
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                                            ratingStatus === tab.key
+                                                ? tab.key === 'unrated'
+                                                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                                    : 'bg-white text-black'
+                                                : 'text-neutral-400 hover:text-white hover:bg-neutral-800/70 border border-transparent'
+                                        }`}
+                                    >
+                                        <span>{tab.label}</span>
+                                        <span className={`text-[10px] font-mono ${ratingStatus === tab.key && tab.key !== 'unrated' ? 'text-neutral-600' : 'text-neutral-500'}`}>
+                                            {tab.count}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                         {showReorderToggle && (
                             <button
                                 onClick={() => setIsReordering(!isReordering)}

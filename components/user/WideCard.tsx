@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { MoreVertical, Star, Film, Monitor, Tv, Gamepad } from 'lucide-react';
+import { MoreVertical, Star, Film, Monitor, Tv, Gamepad, Eye } from 'lucide-react';
 import { ListItem, getItemHref } from '@/lib/store/user-lists-store';
 import { IMDbIcon, TMDBLogo, MetacriticIcon, RottenTomatoesIcon, PopcornIcon } from './RatingIcons';
 import { getMediaImageUrl } from '@/lib/image-utils';
@@ -142,12 +142,19 @@ export function WideCard({ item, actions, variant = 'standard' }: WideCardProps)
                     e.stopPropagation();
                 }}
             >
-                {/* User Rating */}
-                {item.rating_user !== undefined && (
+                {/* User Rating or Watched (unrated) Badge */}
+                {item.rating_user !== undefined ? (
                     <div className={`flex items-center justify-center px-1.5 h-6 min-w-[24px] ${isCompact ? 'md:h-6 md:min-w-[24px] md:text-[11px]' : 'md:h-7 md:min-w-[30px] md:text-xs'} text-[10px] rounded-full bg-primary/20 border-2 border-primary text-primary font-bold font-mono shadow-lg shadow-primary/20 backdrop-blur-md`}>
                         {typeof item.rating_user === 'number' ? (Number.isInteger(item.rating_user) ? item.rating_user : item.rating_user.toFixed(1)) : item.rating_user}
                     </div>
-                )}
+                ) : item.watched ? (
+                    <div
+                        className={`flex items-center justify-center gap-1 px-2 h-6 ${isCompact ? 'md:h-6 md:text-[10px]' : 'md:h-7 md:text-xs'} text-[10px] rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold shadow-lg backdrop-blur-md`}
+                        title="Watched (unrated)"
+                    >
+                        <Eye className="w-3 h-3 text-emerald-400" />
+                    </div>
+                ) : null}
 
                 {actions || (
                     <button className="p-1.5 rounded-full hover:bg-black/50 text-white/70 hover:text-white transition-colors">
