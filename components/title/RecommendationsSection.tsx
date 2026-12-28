@@ -31,7 +31,7 @@ export default function RecommendationsSection({
 
             {/* Carousel Strip */}
             <div
-                className="carousel-mask carousel-mask-title flex gap-4 overflow-x-auto pt-3 pb-3 scrollbar-hide -mx-4 px-4 md:-mx-[calc((100vw-100%)/2)] md:px-[calc((100vw-100%)/2)]"
+                className="carousel-mask flex gap-4 overflow-x-auto pt-3 pb-3 scrollbar-hide -mx-4 px-4"
             >
                 {recommendations.map((rec) => {
                     const targetHref = `/${rec.mediaType || mediaType}/${rec.id}`;

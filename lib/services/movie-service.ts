@@ -1,12 +1,15 @@
 import { fetchTMDB } from '@/lib/api/tmdb';
 import { fetchOMDb } from '@/lib/api/omdb';
+import { fetchWikidataAwards } from '@/lib/api/wikidata';
+import { fetchTitleSoundtracks } from '@/lib/api/soundtrack';
 import { TitleDetail, CastMember, CrewMember, OMDbRatings, TrailerVideo, CollectionInfo, WatchProvidersData, WatchProvidersByCountry, WatchProviderItem, RecommendationItem, KeywordItem } from '@/types/title';
 import { generateMockDetail, generateMockItems } from '@/lib/mock-data';
-import { mapTMDBVideos, mapTMDBMediaImages } from '@/lib/utils/tmdb-media';
+import { mapTMDBVideos, mapTMDBMediaImages, mapTMDBReviews, RawTMDBReview } from '@/lib/utils/tmdb-media';
 
 interface TMDBMovie {
     id: number;
     title: string;
+    original_title?: string;
     overview: string;
     release_date: string;
     runtime: number;
@@ -17,12 +20,27 @@ interface TMDBMovie {
     original_language: string;
     imdb_id: string | null;
     tagline: string | null;
+    status?: string;
+    budget?: number;
+    revenue?: number;
+    homepage?: string | null;
+    spoken_languages?: { english_name: string; iso_639_1: string; name: string }[];
+    production_countries?: { iso_3166_1: string; name: string }[];
+    production_companies?: { id: number; name: string; logo_path: string | null; origin_country: string }[];
     belongs_to_collection: {
         id: number;
         name: string;
         poster_path: string | null;
         backdrop_path: string | null;
     } | null;
+}
+
+interface TMDBExternalIds {
+    imdb_id?: string | null;
+    wikidata_id?: string | null;
+    facebook_id?: string | null;
+    instagram_id?: string | null;
+    twitter_id?: string | null;
 }
 
 interface TMDBVideoResult {
@@ -162,7 +180,9 @@ export async function getMovieDetail(id: string): Promise<TitleDetail | null> {
             recommendations?: TMDBRecommendationsResponse;
             similar?: TMDBRecommendationsResponse;
             keywords?: TMDBKeywordsResponse;
-        }>(`/movie/${id}?append_to_response=images,credits,videos,release_dates,watch/providers,recommendations,similar,keywords`);
+            external_ids?: TMDBExternalIds;
+            reviews?: { results: RawTMDBReview[] };
+        }>(`/movie/${id}?append_to_response=images,credits,videos,release_dates,watch/providers,recommendations,similar,keywords,external_ids,reviews`);
         const images = movie.images || { backdrops: [], logos: [], posters: [] };
 
         // 2. Logo Logic
@@ -289,31 +309,46 @@ export async function getMovieDetail(id: string): Promise<TitleDetail | null> {
                 profileImageUrl: c.profile_path ? `https://image.tmdb.org/t/p/w500${c.profile_path}` : null,
             }));
 
-        // 6. OMDb Ratings Logic
+        // 6. OMDb Ratings & Awards + Wikidata Awards (parallel)
         let omdbRatings: OMDbRatings | undefined;
-        if (movie.imdb_id) {
-            try {
-                const omdbData = await fetchOMDb<any>({ i: movie.imdb_id, tomatoes: 'true' });
-                if (omdbData && omdbData.Response === 'True') {
-                    omdbRatings = {};
-                    if (omdbData.imdbRating && omdbData.imdbRating !== 'N/A') {
-                        omdbRatings.imdb = omdbData.imdbRating;
-                    }
-                    if (omdbData.Metascore && omdbData.Metascore !== 'N/A') {
-                        omdbRatings.metacritic = omdbData.Metascore;
-                    }
-                    if (omdbData.Ratings && Array.isArray(omdbData.Ratings)) {
-                        const rottenTomatoes = omdbData.Ratings.find((r: any) => r.Source === 'Rotten Tomatoes');
-                        if (rottenTomatoes && rottenTomatoes.Value) {
-                            omdbRatings.rottenTomatoes = rottenTomatoes.Value;
-                        }
-                    }
-                    if (omdbData.tomatoURL && omdbData.tomatoURL !== 'N/A') {
-                        omdbRatings.rottenTomatoesUrl = omdbData.tomatoURL;
-                    }
+        let awards: string | undefined;
+
+        const omdbPromise = movie.imdb_id
+            ? fetchOMDb<any>({ i: movie.imdb_id, tomatoes: 'true' }).catch((error) => {
+                  console.error(`Failed to fetch OMDb ratings for IMDb ID ${movie.imdb_id}:`, error);
+                  return null;
+              })
+            : Promise.resolve(null);
+
+        const wikidataPromise = fetchWikidataAwards(movie.external_ids?.wikidata_id);
+        const movieYear = movie.release_date ? new Date(movie.release_date).getFullYear() : undefined;
+        const soundtracksPromise = fetchTitleSoundtracks(movie.title, movieYear);
+
+        const [omdbData, awardsList, soundtracks] = await Promise.all([
+            omdbPromise,
+            wikidataPromise,
+            soundtracksPromise,
+        ]);
+
+        if (omdbData && omdbData.Response === 'True') {
+            omdbRatings = {};
+            if (omdbData.imdbRating && omdbData.imdbRating !== 'N/A') {
+                omdbRatings.imdb = omdbData.imdbRating;
+            }
+            if (omdbData.Metascore && omdbData.Metascore !== 'N/A') {
+                omdbRatings.metacritic = omdbData.Metascore;
+            }
+            if (omdbData.Ratings && Array.isArray(omdbData.Ratings)) {
+                const rottenTomatoes = omdbData.Ratings.find((r: any) => r.Source === 'Rotten Tomatoes');
+                if (rottenTomatoes && rottenTomatoes.Value) {
+                    omdbRatings.rottenTomatoes = rottenTomatoes.Value;
                 }
-            } catch (error) {
-                console.error(`Failed to fetch OMDb ratings for IMDb ID ${movie.imdb_id}:`, error);
+            }
+            if (omdbData.tomatoURL && omdbData.tomatoURL !== 'N/A') {
+                omdbRatings.rottenTomatoesUrl = omdbData.tomatoURL;
+            }
+            if (omdbData.Awards && omdbData.Awards !== 'N/A') {
+                awards = omdbData.Awards;
             }
         }
 
@@ -322,21 +357,29 @@ export async function getMovieDetail(id: string): Promise<TitleDetail | null> {
         const trailers: TrailerVideo[] = allVideos.slice(0, 5);
         const mediaImages = mapTMDBMediaImages(movie.images, movie.original_language);
 
-        // 8. Certification Logic — get US rating, fallback to IN, then GB
+        // 8. Certification & Digital Release Date Logic — get US rating, fallback to IN, then GB
         let certification: string | undefined;
+        let digitalReleaseDate: string | undefined;
         const certPriorityCountries = ['US', 'IN', 'GB', 'AU', 'CA'];
         const releaseDatesResults = movie.release_dates?.results || [];
 
         for (const country of certPriorityCountries) {
-            if (certification) break;
-            const countryData = releaseDatesResults.find(r => r.iso_3166_1 === country);
-            if (countryData) {
-                // Prefer theatrical (type 3), then any with a certification
-                const theatrical = countryData.release_dates.find(rd => rd.type === 3 && rd.certification);
-                const anyWithCert = countryData.release_dates.find(rd => rd.certification);
-                const entry = theatrical || anyWithCert;
-                if (entry?.certification) {
-                    certification = entry.certification;
+            if (!certification) {
+                const countryData = releaseDatesResults.find(r => r.iso_3166_1 === country);
+                if (countryData) {
+                    const theatrical = countryData.release_dates.find(rd => rd.type === 3 && rd.certification);
+                    const anyWithCert = countryData.release_dates.find(rd => rd.certification);
+                    const entry = theatrical || anyWithCert;
+                    if (entry?.certification) {
+                        certification = entry.certification;
+                    }
+                }
+            }
+            if (!digitalReleaseDate) {
+                const countryData = releaseDatesResults.find(r => r.iso_3166_1 === country);
+                const digital = countryData?.release_dates.find(rd => rd.type === 4 && rd.release_date);
+                if (digital?.release_date) {
+                    digitalReleaseDate = digital.release_date;
                 }
             }
         }
@@ -434,11 +477,12 @@ export async function getMovieDetail(id: string): Promise<TitleDetail | null> {
             if (recommendations.length >= 20) break;
         }
 
-        // 12. Keywords Logic
+        // 12. Keywords & Reviews Logic
         const keywords: KeywordItem[] = (movie.keywords?.keywords || []).map(k => ({
             id: k.id,
             name: k.name,
         }));
+        const reviews = mapTMDBReviews(movie.reviews?.results);
 
         // 13. Transform to Domain Model
         return {
@@ -471,6 +515,33 @@ export async function getMovieDetail(id: string): Promise<TitleDetail | null> {
             keywords: keywords.length > 0 ? keywords : undefined,
             videos: allVideos.length > 0 ? allVideos : undefined,
             mediaImages,
+            status: movie.status || undefined,
+            originalTitle: movie.original_title && movie.original_title !== movie.title ? movie.original_title : undefined,
+            releaseDate: movie.release_date || undefined,
+            digitalReleaseDate,
+            budget: movie.budget && movie.budget > 0 ? movie.budget : undefined,
+            revenue: movie.revenue && movie.revenue > 0 ? movie.revenue : undefined,
+            spokenLanguages: movie.spoken_languages?.map(l => l.english_name || l.name).filter(Boolean),
+            productionCountries: movie.production_countries?.map(c => c.name).filter(Boolean),
+            productionCompanies: movie.production_companies?.map(pc => ({
+                id: pc.id,
+                name: pc.name,
+                logoPath: pc.logo_path ? `https://image.tmdb.org/t/p/w500${pc.logo_path}` : null,
+                originCountry: pc.origin_country,
+            })),
+            awards,
+            awardsList: awardsList.length > 0 ? awardsList : undefined,
+            reviews: reviews.length > 0 ? reviews : undefined,
+            soundtracks: soundtracks.length > 0 ? soundtracks : undefined,
+            externalLinks: {
+                homepage: movie.homepage || undefined,
+                imdbId: movie.external_ids?.imdb_id || movie.imdb_id || undefined,
+                tmdbUrl: `https://www.themoviedb.org/movie/${movie.id}`,
+                wikidataId: movie.external_ids?.wikidata_id || undefined,
+                instagramId: movie.external_ids?.instagram_id || undefined,
+                twitterId: movie.external_ids?.twitter_id || undefined,
+                facebookId: movie.external_ids?.facebook_id || undefined,
+            },
         };
 
     } catch (error) {

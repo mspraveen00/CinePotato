@@ -8,6 +8,9 @@ import KeywordsList from '@/components/title/KeywordsList';
 import WatchProvidersSection from '@/components/title/WatchProvidersSection';
 import RecommendationsSection from '@/components/title/RecommendationsSection';
 import MediaSection from '@/components/title/MediaSection';
+import FactsDetailsPanel from '@/components/title/FactsDetailsPanel';
+import ReviewsSection from '@/components/title/ReviewsSection';
+import SoundtrackSection from '@/components/title/SoundtrackSection';
 
 export const revalidate = 3600; // Cache for 1 hour
 
@@ -29,9 +32,11 @@ export default async function TVPage({
             <HeroBanner titleDetail={titleDetail} />
 
             <div className="container mx-auto px-4 relative z-10 mt-12">
-                <div className="flex flex-col md:flex-row gap-12">
-                    {/* Space for the floating poster (desktop) */}
-                    <div className="hidden md:block w-64 flex-shrink-0" />
+                <div className="flex flex-col-reverse md:flex-row gap-12">
+                    {/* Left Sidebar: Facts & Production Details below floating poster */}
+                    <div className="w-full md:w-64 flex-shrink-0 md:pt-6">
+                        <FactsDetailsPanel titleDetail={titleDetail} />
+                    </div>
 
                     <div className="flex-1 min-w-0 space-y-8">
                         {/* Plot Summary */}
@@ -64,7 +69,7 @@ export default async function TVPage({
                                   Mask image creates a fade effect on both sides.
                                 */}
                                 <div
-                                    className="carousel-mask carousel-mask-title flex gap-4 overflow-x-auto pt-4 pb-4 scrollbar-hide -mx-4 px-4 md:-mx-[calc((100vw-100%)/2)] md:px-[calc((100vw-100%)/2)]"
+                                    className="carousel-mask flex gap-4 overflow-x-auto pt-4 pb-4 scrollbar-hide -mx-4 px-4"
                                 >
                                     {titleDetail.cast.map((actor) => (
                                         <Link href={`/person/${actor.id}`} key={actor.id} className="w-32 flex-shrink-0 group cursor-pointer block">
@@ -84,6 +89,11 @@ export default async function TVPage({
                                             </div>
                                             <p className="font-medium text-sm text-balance line-clamp-2 group-hover:text-white transition-colors">{actor.name}</p>
                                             <p className="text-xs text-neutral-400 text-balance line-clamp-2">{actor.character}</p>
+                                            {actor.episodeCount !== undefined && actor.episodeCount > 0 && (
+                                                <p className="text-[11px] text-neutral-500 mt-0.5">
+                                                    {actor.episodeCount} {actor.episodeCount === 1 ? 'episode' : 'episodes'}
+                                                </p>
+                                            )}
                                         </Link>
                                     ))}
                                     {/* View All Card */}
@@ -114,7 +124,7 @@ export default async function TVPage({
                                   Mask image creates a fade effect on both sides.
                                 */}
                                 <div
-                                    className="carousel-mask carousel-mask-title flex gap-4 overflow-x-auto pt-4 pb-4 scrollbar-hide -mx-4 px-4 md:-mx-[calc((100vw-100%)/2)] md:px-[calc((100vw-100%)/2)]"
+                                    className="carousel-mask flex gap-4 overflow-x-auto pt-4 pb-4 scrollbar-hide -mx-4 px-4"
                                 >
                                     {titleDetail.crew.map((crewMember) => (
                                         <Link href={`/person/${crewMember.id}`} key={`${crewMember.id}-${crewMember.job}`} className="w-32 flex-shrink-0 group cursor-pointer block">
@@ -161,12 +171,22 @@ export default async function TVPage({
                             mediaImages={titleDetail.mediaImages}
                         />
 
+                        {/* Soundtrack & Score */}
+                        {titleDetail.soundtracks && titleDetail.soundtracks.length > 0 && (
+                            <SoundtrackSection soundtracks={titleDetail.soundtracks} />
+                        )}
+
                         {/* Where to Watch (Collapsible Dropdown) */}
                         {titleDetail.watchProviders && (
                             <WatchProvidersSection
                                 watchProviders={titleDetail.watchProviders}
                                 title={titleDetail.title}
                             />
+                        )}
+
+                        {/* Reviews */}
+                        {titleDetail.reviews && titleDetail.reviews.length > 0 && (
+                            <ReviewsSection reviews={titleDetail.reviews} />
                         )}
 
                         {/* Recommendations / You Might Also Like */}

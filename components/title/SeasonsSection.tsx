@@ -194,7 +194,7 @@ export default function SeasonsSection({ titleId, seasons = [], episodeGroups = 
                 {/* Season/Group Selector Cards */}
                 {activePills.length > 0 && (
                     <div
-                        className="carousel-mask carousel-mask-title flex gap-4 overflow-x-auto pt-4 pb-4 scrollbar-hide -mx-4 px-4 md:-mx-[calc((100vw-100%)/2)] md:px-[calc((100vw-100%)/2)]"
+                        className="carousel-mask flex gap-4 overflow-x-auto pt-4 pb-4 scrollbar-hide -mx-4 px-4"
                     >
                         {activePills.map((pill) => {
                             const isSelected = selectedPillId === pill.id;
@@ -254,7 +254,7 @@ export default function SeasonsSection({ titleId, seasons = [], episodeGroups = 
                         </div>
                     ) : (
                         <div
-                            className="carousel-mask carousel-mask-title flex gap-4 sm:gap-5 overflow-x-auto pt-4 pb-6 scrollbar-hide -mx-4 px-4 md:-mx-[calc((100vw-100%)/2)] md:px-[calc((100vw-100%)/2)]"
+                            className="carousel-mask flex gap-4 sm:gap-5 overflow-x-auto pt-4 pb-6 scrollbar-hide -mx-4 px-4"
                         >
                             {displayedEpisodes.map((ep) => (
                                 <Link

@@ -1,4 +1,4 @@
-import { MediaImage, MediaImages, TrailerVideo } from '@/types/title';
+import { MediaImage, MediaImages, ReviewItem, TrailerVideo } from '@/types/title';
 
 export interface RawTMDBVideo {
     id: string;
@@ -123,4 +123,46 @@ export function mapTMDBMediaImages(
     }
 
     return { backdrops, posters, logos };
+}
+
+export interface RawTMDBReview {
+    id: string;
+    author: string;
+    author_details?: {
+        avatar_path?: string | null;
+        rating?: number | null;
+    };
+    content: string;
+    created_at: string;
+    url?: string;
+}
+
+/**
+ * Maps TMDB community reviews into ReviewItem[], capped at 10.
+ */
+export function mapTMDBReviews(rawReviews?: RawTMDBReview[]): ReviewItem[] {
+    if (!rawReviews || rawReviews.length === 0) return [];
+
+    return rawReviews
+        .filter((r) => Boolean(r.content?.trim()))
+        .slice(0, 10)
+        .map((r) => {
+            const rawAvatar = r.author_details?.avatar_path;
+            let avatarPath: string | null = null;
+            if (rawAvatar) {
+                avatarPath = rawAvatar.startsWith('/https') || rawAvatar.startsWith('/http')
+                    ? rawAvatar.slice(1)
+                    : `https://image.tmdb.org/t/p/w185${rawAvatar}`;
+            }
+
+            return {
+                id: r.id,
+                author: r.author || 'TMDB User',
+                avatarPath,
+                rating: typeof r.author_details?.rating === 'number' ? r.author_details.rating : null,
+                content: r.content,
+                createdAt: r.created_at,
+                url: r.url,
+            };
+        });
 }

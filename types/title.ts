@@ -7,6 +7,7 @@ export interface CastMember {
     name: string;
     character: string;
     profileImageUrl: string | null;
+    episodeCount?: number;
 }
 
 export interface CrewMember {
@@ -14,6 +15,7 @@ export interface CrewMember {
     name: string;
     job: string;
     profileImageUrl: string | null;
+    episodeCount?: number;
 }
 
 export interface Season {
@@ -88,6 +90,80 @@ export interface MediaImages {
     backdrops: MediaImage[];
     posters: MediaImage[];
     logos: MediaImage[];
+}
+
+export interface ProductionCompany {
+    id: number;
+    name: string;
+    logoPath: string | null;
+    originCountry?: string;
+}
+
+export interface NetworkItem {
+    id: number;
+    name: string;
+    logoPath: string | null;
+    originCountry?: string;
+}
+
+export interface ExternalLinks {
+    homepage?: string;
+    imdbId?: string;
+    tmdbUrl?: string;
+    wikidataId?: string;
+    instagramId?: string;
+    twitterId?: string;
+    facebookId?: string;
+}
+
+export interface EpisodeAirInfo {
+    name: string;
+    episodeNumber: number;
+    seasonNumber: number;
+    airDate: string | null;
+    runtime: number | null;
+}
+
+export interface AwardItem {
+    name: string;
+    status: 'won' | 'nominated';
+    year?: string;
+}
+
+export interface TechnicalDetails {
+    aspectRatio?: string;
+    color?: string;
+    filmingLocations?: string[];
+}
+
+export interface ReviewItem {
+    id: string;
+    author: string;
+    avatarPath: string | null;
+    rating: number | null;
+    content: string;
+    createdAt: string;
+    url?: string;
+}
+
+export interface SoundtrackTrack {
+    id: string;
+    trackNumber: number;
+    title: string;
+    artist: string;
+    durationMs?: number;
+    previewUrl?: string;
+    externalUrl?: string;
+}
+
+export interface SoundtrackAlbum {
+    source: 'itunes';
+    albumTitle: string;
+    artist: string;
+    artworkUrl?: string;
+    releaseYear?: string;
+    externalUrl?: string;
+    tracks: SoundtrackTrack[];
 }
 
 export interface CollectionInfo {
@@ -179,6 +255,28 @@ export interface TitleDetail {
     // Media section additions
     videos?: TrailerVideo[];
     mediaImages?: MediaImages;
+    // Facts & Production Details
+    status?: string;
+    originalTitle?: string;
+    releaseDate?: string;
+    digitalReleaseDate?: string;
+    budget?: number;
+    revenue?: number;
+    spokenLanguages?: string[];
+    productionCountries?: string[];
+    productionCompanies?: ProductionCompany[];
+    networks?: NetworkItem[];
+    showType?: string;
+    numberOfSeasons?: number;
+    numberOfEpisodes?: number;
+    nextEpisodeToAir?: EpisodeAirInfo;
+    lastEpisodeToAir?: EpisodeAirInfo;
+    awards?: string;
+    awardsList?: AwardItem[];
+    technicalDetails?: TechnicalDetails;
+    reviews?: ReviewItem[];
+    soundtracks?: SoundtrackAlbum[];
+    externalLinks?: ExternalLinks;
     // Episode additions
     episodeNumber?: number;
     seasonNumber?: number;

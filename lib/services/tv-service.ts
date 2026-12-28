@@ -1,12 +1,15 @@
 import { fetchTMDB } from '@/lib/api/tmdb';
 import { fetchOMDb } from '@/lib/api/omdb';
+import { fetchWikidataAwards } from '@/lib/api/wikidata';
+import { fetchTitleSoundtracks } from '@/lib/api/soundtrack';
 import { TitleDetail, EpisodeDetail, CastMember, CrewMember, OMDbRatings, TrailerVideo, WatchProvidersData, WatchProvidersByCountry, WatchProviderItem, RecommendationItem, KeywordItem } from '@/types/title';
 import { generateMockTVDetail, generateMockItems } from '@/lib/mock-data';
-import { mapTMDBVideos, mapTMDBMediaImages } from '@/lib/utils/tmdb-media';
+import { mapTMDBVideos, mapTMDBMediaImages, mapTMDBReviews, RawTMDBReview } from '@/lib/utils/tmdb-media';
 
 interface TMDBTVShow {
     id: number;
     name: string;
+    original_name?: string;
     overview: string;
     first_air_date: string;
     episode_run_time: number[];
@@ -15,6 +18,29 @@ interface TMDBTVShow {
     poster_path: string;
     backdrop_path: string;
     original_language: string;
+    status?: string;
+    type?: string;
+    homepage?: string | null;
+    number_of_seasons?: number;
+    number_of_episodes?: number;
+    next_episode_to_air?: {
+        name: string;
+        episode_number: number;
+        season_number: number;
+        air_date: string | null;
+        runtime: number | null;
+    } | null;
+    last_episode_to_air?: {
+        name: string;
+        episode_number: number;
+        season_number: number;
+        air_date: string | null;
+        runtime: number | null;
+    } | null;
+    networks?: { id: number; name: string; logo_path: string | null; origin_country: string }[];
+    production_companies?: { id: number; name: string; logo_path: string | null; origin_country: string }[];
+    production_countries?: { iso_3166_1: string; name: string }[];
+    spoken_languages?: { english_name: string; iso_639_1: string; name: string }[];
     created_by: {
         id: number;
         name: string;
@@ -31,6 +57,10 @@ interface TMDBTVShow {
     }[];
     external_ids: {
         imdb_id: string | null;
+        wikidata_id?: string | null;
+        facebook_id?: string | null;
+        instagram_id?: string | null;
+        twitter_id?: string | null;
     };
 }
 
@@ -127,6 +157,28 @@ interface TMDBCreditsResponse {
     crew: TMDBCrewMember[];
 }
 
+interface TMDBAggregateCastMember {
+    id: number;
+    name: string;
+    profile_path: string | null;
+    order: number;
+    total_episode_count: number;
+    roles: { character: string; episode_count: number }[];
+}
+
+interface TMDBAggregateCrewMember {
+    id: number;
+    name: string;
+    profile_path: string | null;
+    total_episode_count: number;
+    jobs: { job: string; episode_count: number }[];
+}
+
+interface TMDBAggregateCreditsResponse {
+    cast: TMDBAggregateCastMember[];
+    crew: TMDBAggregateCrewMember[];
+}
+
 export async function getTVDetail(id: string): Promise<TitleDetail | null> {
     const useMock = process.env.USE_MOCK === 'true';
 
@@ -149,7 +201,9 @@ export async function getTVDetail(id: string): Promise<TitleDetail | null> {
             recommendations?: TMDBTVRecommendationsResponse;
             similar?: TMDBTVRecommendationsResponse;
             keywords?: TMDBTVKeywordsResponse;
-        }>(`/tv/${id}?append_to_response=images,credits,episode_groups,external_ids,videos,content_ratings,watch/providers,recommendations,similar,keywords`);
+            reviews?: { results: RawTMDBReview[] };
+            aggregate_credits?: TMDBAggregateCreditsResponse;
+        }>(`/tv/${id}?append_to_response=images,credits,aggregate_credits,episode_groups,external_ids,videos,content_ratings,watch/providers,recommendations,similar,keywords,reviews`);
         const images = tv.images || { backdrops: [], logos: [], posters: [] };
 
         // Logo Logic
@@ -234,16 +288,33 @@ export async function getTVDetail(id: string): Promise<TitleDetail | null> {
             ? `${tv.episode_run_time[0]}m`
             : "N/A";
 
-        // Cast Logic
-        const castMembers: CastMember[] = (tv.credits?.cast || [])
-            .sort((a, b) => a.order - b.order)
-            .slice(0, 10)
-            .map(actor => ({
-                id: actor.id,
-                name: actor.name,
-                character: actor.character,
-                profileImageUrl: actor.profile_path ? `https://image.tmdb.org/t/p/w500${actor.profile_path}` : null,
-            }));
+        // Cast Logic (prefer aggregate_credits for full-series cast + episode counts)
+        const aggregateCast = tv.aggregate_credits?.cast;
+        const castMembers: CastMember[] = aggregateCast && aggregateCast.length > 0
+            ? [...aggregateCast]
+                .sort((a, b) => {
+                    if (b.total_episode_count !== a.total_episode_count) {
+                        return b.total_episode_count - a.total_episode_count;
+                    }
+                    return a.order - b.order;
+                })
+                .slice(0, 12)
+                .map(actor => ({
+                    id: actor.id,
+                    name: actor.name,
+                    character: actor.roles?.map(r => r.character).filter(Boolean).slice(0, 2).join(' / ') || '',
+                    profileImageUrl: actor.profile_path ? `https://image.tmdb.org/t/p/w500${actor.profile_path}` : null,
+                    episodeCount: actor.total_episode_count,
+                }))
+            : (tv.credits?.cast || [])
+                .sort((a, b) => a.order - b.order)
+                .slice(0, 10)
+                .map(actor => ({
+                    id: actor.id,
+                    name: actor.name,
+                    character: actor.character,
+                    profileImageUrl: actor.profile_path ? `https://image.tmdb.org/t/p/w500${actor.profile_path}` : null,
+                }));
 
         // 5. Crew Logic
         // For TV shows, 'created_by' is often the most important "crew" member.
@@ -324,31 +395,46 @@ export async function getTVDetail(id: string): Promise<TitleDetail | null> {
                 type: eg.type,
             }));
 
-        // OMDb Ratings Logic
+        // OMDb Ratings & Awards + Wikidata Awards (parallel)
         let omdbRatings: OMDbRatings | undefined;
-        if (tv.external_ids?.imdb_id) {
-            try {
-                const omdbData = await fetchOMDb<any>({ i: tv.external_ids.imdb_id, tomatoes: 'true' });
-                if (omdbData && omdbData.Response === 'True') {
-                    omdbRatings = {};
-                    if (omdbData.imdbRating && omdbData.imdbRating !== 'N/A') {
-                        omdbRatings.imdb = omdbData.imdbRating;
-                    }
-                    if (omdbData.Metascore && omdbData.Metascore !== 'N/A') {
-                        omdbRatings.metacritic = omdbData.Metascore;
-                    }
-                    if (omdbData.Ratings && Array.isArray(omdbData.Ratings)) {
-                        const rottenTomatoes = omdbData.Ratings.find((r: any) => r.Source === 'Rotten Tomatoes');
-                        if (rottenTomatoes && rottenTomatoes.Value) {
-                            omdbRatings.rottenTomatoes = rottenTomatoes.Value;
-                        }
-                    }
-                    if (omdbData.tomatoURL && omdbData.tomatoURL !== 'N/A') {
-                        omdbRatings.rottenTomatoesUrl = omdbData.tomatoURL;
-                    }
+        let awards: string | undefined;
+
+        const omdbPromise = tv.external_ids?.imdb_id
+            ? fetchOMDb<any>({ i: tv.external_ids.imdb_id, tomatoes: 'true' }).catch((error) => {
+                  console.error(`Failed to fetch OMDb ratings for IMDb ID ${tv.external_ids.imdb_id}:`, error);
+                  return null;
+              })
+            : Promise.resolve(null);
+
+        const wikidataPromise = fetchWikidataAwards(tv.external_ids?.wikidata_id);
+        const tvYear = tv.first_air_date ? new Date(tv.first_air_date).getFullYear() : undefined;
+        const soundtracksPromise = fetchTitleSoundtracks(tv.name, tvYear);
+
+        const [omdbData, awardsList, soundtracks] = await Promise.all([
+            omdbPromise,
+            wikidataPromise,
+            soundtracksPromise,
+        ]);
+
+        if (omdbData && omdbData.Response === 'True') {
+            omdbRatings = {};
+            if (omdbData.imdbRating && omdbData.imdbRating !== 'N/A') {
+                omdbRatings.imdb = omdbData.imdbRating;
+            }
+            if (omdbData.Metascore && omdbData.Metascore !== 'N/A') {
+                omdbRatings.metacritic = omdbData.Metascore;
+            }
+            if (omdbData.Ratings && Array.isArray(omdbData.Ratings)) {
+                const rottenTomatoes = omdbData.Ratings.find((r: any) => r.Source === 'Rotten Tomatoes');
+                if (rottenTomatoes && rottenTomatoes.Value) {
+                    omdbRatings.rottenTomatoes = rottenTomatoes.Value;
                 }
-            } catch (error) {
-                console.error(`Failed to fetch OMDb ratings for IMDb ID ${tv.external_ids.imdb_id}:`, error);
+            }
+            if (omdbData.tomatoURL && omdbData.tomatoURL !== 'N/A') {
+                omdbRatings.rottenTomatoesUrl = omdbData.tomatoURL;
+            }
+            if (omdbData.Awards && omdbData.Awards !== 'N/A') {
+                awards = omdbData.Awards;
             }
         }
 
@@ -424,11 +510,12 @@ export async function getTVDetail(id: string): Promise<TitleDetail | null> {
             if (recommendations.length >= 20) break;
         }
 
-        // Keywords Logic — TV keywords are returned in `results`
+        // Keywords & Reviews Logic — TV keywords are returned in `results`
         const keywords: KeywordItem[] = (tv.keywords?.results || []).map(k => ({
             id: k.id,
             name: k.name,
         }));
+        const reviews = mapTMDBReviews(tv.reviews?.results);
 
         return {
             id: String(tv.id),
@@ -458,6 +545,57 @@ export async function getTVDetail(id: string): Promise<TitleDetail | null> {
             keywords: keywords.length > 0 ? keywords : undefined,
             videos: allVideos.length > 0 ? allVideos : undefined,
             mediaImages,
+            status: tv.status || undefined,
+            showType: tv.type || undefined,
+            originalTitle: tv.original_name && tv.original_name !== tv.name ? tv.original_name : undefined,
+            releaseDate: tv.first_air_date || undefined,
+            numberOfSeasons: tv.number_of_seasons,
+            numberOfEpisodes: tv.number_of_episodes,
+            nextEpisodeToAir: tv.next_episode_to_air
+                ? {
+                    name: tv.next_episode_to_air.name,
+                    episodeNumber: tv.next_episode_to_air.episode_number,
+                    seasonNumber: tv.next_episode_to_air.season_number,
+                    airDate: tv.next_episode_to_air.air_date,
+                    runtime: tv.next_episode_to_air.runtime,
+                }
+                : undefined,
+            lastEpisodeToAir: tv.last_episode_to_air
+                ? {
+                    name: tv.last_episode_to_air.name,
+                    episodeNumber: tv.last_episode_to_air.episode_number,
+                    seasonNumber: tv.last_episode_to_air.season_number,
+                    airDate: tv.last_episode_to_air.air_date,
+                    runtime: tv.last_episode_to_air.runtime,
+                }
+                : undefined,
+            spokenLanguages: tv.spoken_languages?.map(l => l.english_name || l.name).filter(Boolean),
+            productionCountries: tv.production_countries?.map(c => c.name).filter(Boolean),
+            networks: tv.networks?.map(n => ({
+                id: n.id,
+                name: n.name,
+                logoPath: n.logo_path ? `https://image.tmdb.org/t/p/w500${n.logo_path}` : null,
+                originCountry: n.origin_country,
+            })),
+            productionCompanies: tv.production_companies?.map(pc => ({
+                id: pc.id,
+                name: pc.name,
+                logoPath: pc.logo_path ? `https://image.tmdb.org/t/p/w500${pc.logo_path}` : null,
+                originCountry: pc.origin_country,
+            })),
+            awards,
+            awardsList: awardsList.length > 0 ? awardsList : undefined,
+            reviews: reviews.length > 0 ? reviews : undefined,
+            soundtracks: soundtracks.length > 0 ? soundtracks : undefined,
+            externalLinks: {
+                homepage: tv.homepage || undefined,
+                imdbId: tv.external_ids?.imdb_id || undefined,
+                tmdbUrl: `https://www.themoviedb.org/tv/${tv.id}`,
+                wikidataId: tv.external_ids?.wikidata_id || undefined,
+                instagramId: tv.external_ids?.instagram_id || undefined,
+                twitterId: tv.external_ids?.twitter_id || undefined,
+                facebookId: tv.external_ids?.facebook_id || undefined,
+            },
         };
 
     } catch (error) {

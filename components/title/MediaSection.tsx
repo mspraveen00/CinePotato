@@ -234,7 +234,7 @@ export default function MediaSection({ title, videos = [], mediaImages }: MediaS
 
             {/* Carousel Content */}
             {activeTab === 'videos' ? (
-                <div className="carousel-mask carousel-mask-title flex gap-4 overflow-x-auto pt-2 pb-4 scrollbar-hide -mx-4 px-4 md:-mx-[calc((100vw-100%)/2)] md:px-[calc((100vw-100%)/2)]">
+                <div className="carousel-mask flex gap-4 overflow-x-auto pt-2 pb-4 scrollbar-hide -mx-4 px-4">
                     {filteredVideos.map((video, index) => {
                         const year = video.publishedAt
                             ? new Date(video.publishedAt).getFullYear()
@@ -287,7 +287,7 @@ export default function MediaSection({ title, videos = [], mediaImages }: MediaS
                     })}
                 </div>
             ) : (
-                <div className="carousel-mask carousel-mask-title flex gap-4 overflow-x-auto pt-2 pb-4 scrollbar-hide -mx-4 px-4 md:-mx-[calc((100vw-100%)/2)] md:px-[calc((100vw-100%)/2)]">
+                <div className="carousel-mask flex gap-4 overflow-x-auto pt-2 pb-4 scrollbar-hide -mx-4 px-4">
                     {activeImages.map((img, index) => {
                         const isPoster = selectedImageCategory === 'posters';
                         const isLogo = selectedImageCategory === 'logos';
