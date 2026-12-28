@@ -54,6 +54,12 @@ export interface UserList {
     filters: FilterState;
 }
 
+export interface BulkImportResult {
+    savedToCloud: boolean;
+    error?: string;
+    targetListId: string;
+}
+
 interface UserListsContextType {
     lists: UserList[];
     isSyncing: boolean;
@@ -73,7 +79,7 @@ interface UserListsContextType {
     setListFilters: (listId: string, filters: Partial<FilterState>) => void;
 
     // Rating Actions
-    getUserRating: (itemId: number | string) => number | undefined;
+    getUserRating: (itemId: number | string, mediaType?: MediaType) => number | undefined;
     setUserRating: (item: {
         id: number | string;
         title: string;
@@ -91,7 +97,15 @@ interface UserListsContextType {
         genres?: string[];
         custom_href?: string;
     }, rating: number) => void;
-    removeUserRating: (itemId: number | string) => void;
+    removeUserRating: (itemId: number | string, mediaType?: MediaType) => void;
+
+    // Bulk Import
+    bulkImportItems: (
+        targetListId: string,
+        itemsToAdd: ListItem[],
+        itemsToUpdate: ListItem[],
+        options?: { newCustomListName?: string }
+    ) => Promise<BulkImportResult>;
 }
 
 // --- Routing Helper ---
@@ -116,11 +130,14 @@ const isDummyItem = (item: ListItem): boolean => {
     if (item.poster_path === '/e9D2FlSJq1h4u5EwtZv6ZlP5l1K.jpg' || item.poster_path === '/gEU2QniL6E8ahDaNBADBzOLDOkJ.jpg') {
         return true;
     }
-    const DUMMY_IDS = [27205, 157336, 155, 1399, 66732, 693134];
-    if (DUMMY_IDS.includes(item.id) && (!item.added_at || item.added_at < 1750000000000)) {
-        return true;
-    }
     return false;
+};
+
+const matchesListItem = (item: ListItem, id: number | string, mediaType?: MediaType): boolean => {
+    const idMatches = item.id === (typeof id === 'string' ? parseInt(id, 10) : id) || String(item.id) === String(id);
+    if (!idMatches) return false;
+    if (!mediaType) return true;
+    return item.media_type === mediaType;
 };
 
 const sanitizeLists = (rawLists: UserList[]): UserList[] => {
@@ -252,7 +269,7 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
     }, [user?.id]);
 
     // Helper: Upload lists to Supabase
-    const uploadListsToCloud = async (listsToUpload: UserList[], userId: string) => {
+    const uploadListsToCloud = async (listsToUpload: UserList[], userId: string): Promise<{ ok: boolean; error?: string }> => {
         try {
             const rows = listsToUpload.map(list => ({
                 id: list.id,
@@ -272,9 +289,12 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
 
             if (error) {
                 console.warn("Could not save to Supabase user_lists:", error.message);
+                return { ok: false, error: error.message };
             }
+            return { ok: true };
         } catch (err) {
             console.error("Cloud save failed:", err);
+            return { ok: false, error: err instanceof Error ? err.message : 'Cloud save failed' };
         }
     };
 
@@ -402,15 +422,14 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
         }));
     };
 
-    const getUserRating = (itemId: number | string): number | undefined => {
-        const numId = typeof itemId === 'string' ? parseInt(itemId, 10) : itemId;
+    const getUserRating = (itemId: number | string, mediaType?: MediaType): number | undefined => {
         const ratingsList = lists.find(l => l.id === 'ratings');
-        const ratedItem = ratingsList?.items.find(i => i.id === numId || String(i.id) === String(itemId));
+        const ratedItem = ratingsList?.items.find(i => matchesListItem(i, itemId, mediaType));
         if (ratedItem && ratedItem.rating_user !== undefined) {
             return ratedItem.rating_user;
         }
         for (const list of lists) {
-            const found = list.items.find(i => i.id === numId || String(i.id) === String(itemId));
+            const found = list.items.find(i => matchesListItem(i, itemId, mediaType));
             if (found && found.rating_user !== undefined) {
                 return found.rating_user;
             }
@@ -440,11 +459,12 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
     ) => {
         const numId = typeof itemData.id === 'string' ? parseInt(itemData.id, 10) : itemData.id;
         const cleanRating = Math.round(rating * 10) / 10;
+        const targetMediaType = itemData.media_type || 'movie';
 
         setLists(prev => {
             return prev.map(list => {
                 if (list.id === 'ratings') {
-                    const existingIndex = list.items.findIndex(i => i.id === numId || String(i.id) === String(itemData.id));
+                    const existingIndex = list.items.findIndex(i => matchesListItem(i, itemData.id, targetMediaType));
                     if (existingIndex !== -1) {
                         const updatedItems = [...list.items];
                         updatedItems[existingIndex] = {
@@ -462,7 +482,7 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
                             title: itemData.title,
                             poster_path: itemData.poster_path || '',
                             backdrop_path: itemData.backdrop_path,
-                            media_type: itemData.media_type || 'movie',
+                            media_type: targetMediaType,
                             release_year: itemData.release_year,
                             runtime_or_episodes: itemData.runtime_or_episodes,
                             content_rating: itemData.content_rating,
@@ -479,12 +499,12 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
                         return { ...list, items: [newItem, ...list.items] };
                     }
                 } else {
-                    const hasItem = list.items.some(i => i.id === numId || String(i.id) === String(itemData.id));
+                    const hasItem = list.items.some(i => matchesListItem(i, itemData.id, targetMediaType));
                     if (!hasItem) return list;
                     return {
                         ...list,
                         items: list.items.map(i =>
-                            (i.id === numId || String(i.id) === String(itemData.id))
+                            matchesListItem(i, itemData.id, targetMediaType)
                                 ? { ...i, rating_user: cleanRating }
                                 : i
                         )
@@ -494,20 +514,19 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
         });
     };
 
-    const removeUserRating = (itemId: number | string) => {
-        const numId = typeof itemId === 'string' ? parseInt(itemId, 10) : itemId;
+    const removeUserRating = (itemId: number | string, mediaType?: MediaType) => {
         setLists(prev => {
             return prev.map(list => {
                 if (list.id === 'ratings') {
                     return {
                         ...list,
-                        items: list.items.filter(i => i.id !== numId && String(i.id) !== String(itemId))
+                        items: list.items.filter(i => !matchesListItem(i, itemId, mediaType))
                     };
                 } else {
                     return {
                         ...list,
                         items: list.items.map(i =>
-                            (i.id === numId || String(i.id) === String(itemId))
+                            matchesListItem(i, itemId, mediaType)
                                 ? { ...i, rating_user: undefined }
                                 : i
                         )
@@ -515,6 +534,123 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
                 }
             });
         });
+    };
+
+    const bulkImportItems = async (
+        targetListId: string,
+        itemsToAdd: ListItem[],
+        itemsToUpdate: ListItem[],
+        options?: { newCustomListName?: string }
+    ): Promise<BulkImportResult> => {
+        let resolvedTargetId = targetListId;
+        let nextLists: UserList[] = lists;
+
+        const addMap = new Map<string, ListItem>();
+        for (const item of itemsToAdd) {
+            addMap.set(`${item.media_type}:${item.id}`, item);
+        }
+
+        const updateMap = new Map<string, ListItem>();
+        for (const item of itemsToUpdate) {
+            updateMap.set(`${item.media_type}:${item.id}`, item);
+        }
+
+        // Combined rating map to keep badges consistent across all lists when importing to ratings
+        const ratingSyncMap = new Map<string, number>();
+        if (targetListId === 'ratings') {
+            for (const item of [...itemsToAdd, ...itemsToUpdate]) {
+                if (item.rating_user !== undefined) {
+                    ratingSyncMap.set(`${item.media_type}:${item.id}`, item.rating_user);
+                }
+            }
+        }
+
+        if (targetListId === '__new__' && options?.newCustomListName) {
+            resolvedTargetId = `custom-${Date.now()}`;
+            const newList: UserList = {
+                id: resolvedTargetId,
+                name: options.newCustomListName.trim() || 'IMDb Import',
+                type: 'custom',
+                items: Array.from(addMap.values()).sort((a, b) => (b.added_at || 0) - (a.added_at || 0)),
+                description: 'Imported from IMDb',
+                viewMode: 'wide',
+                filters: { ...DEFAULT_FILTERS }
+            };
+            nextLists = [...lists, newList];
+        } else {
+            nextLists = lists.map(list => {
+                if (list.id === resolvedTargetId) {
+                    const existingKeys = new Set<string>();
+                    const updatedExisting = list.items.map(existing => {
+                        const key = `${existing.media_type}:${existing.id}`;
+                        existingKeys.add(key);
+                        const incoming = updateMap.get(key);
+                        if (!incoming) return existing;
+                        return {
+                            ...existing,
+                            ...incoming,
+                            // Preserve existing poster/backdrop if incoming is empty
+                            poster_path: incoming.poster_path || existing.poster_path,
+                            backdrop_path: incoming.backdrop_path || existing.backdrop_path,
+                            custom_href: incoming.custom_href || existing.custom_href,
+                            rating_user: incoming.rating_user !== undefined ? incoming.rating_user : existing.rating_user,
+                            added_at: incoming.added_at || existing.added_at,
+                        };
+                    });
+
+                    const genuinelyNew = Array.from(addMap.entries())
+                        .filter(([key]) => !existingKeys.has(key))
+                        .map(([, item]) => item);
+
+                    const merged = [...genuinelyNew, ...updatedExisting];
+                    return { ...list, items: merged };
+                }
+
+                // Sync rating_user onto matching items in other lists when importing ratings
+                if (ratingSyncMap.size > 0) {
+                    let changed = false;
+                    const syncedItems = list.items.map(existing => {
+                        const key = `${existing.media_type}:${existing.id}`;
+                        const newRating = ratingSyncMap.get(key);
+                        if (newRating !== undefined && existing.rating_user !== newRating) {
+                            changed = true;
+                            return { ...existing, rating_user: newRating };
+                        }
+                        return existing;
+                    });
+                    if (changed) {
+                        return { ...list, items: syncedItems };
+                    }
+                }
+
+                return list;
+            });
+        }
+
+        // Apply state update once and persist immediately to localStorage
+        setLists(nextLists);
+        try {
+            localStorage.setItem('userLists', JSON.stringify(nextLists));
+        } catch (e) {
+            console.warn('Could not cache imported lists in localStorage:', e);
+        }
+
+        // Immediately upsert to Supabase when logged in so the user gets real confirmation
+        if (user) {
+            setIsSyncing(true);
+            const result = await uploadListsToCloud(nextLists, user.id);
+            setIsSyncing(false);
+            return {
+                savedToCloud: result.ok,
+                error: result.error,
+                targetListId: resolvedTargetId
+            };
+        }
+
+        return {
+            savedToCloud: false,
+            targetListId: resolvedTargetId
+        };
     };
 
     if (!isLoaded) {
@@ -537,7 +673,8 @@ export function UserListsProvider({ children }: { children: ReactNode }) {
             updateListOrder,
             getUserRating,
             setUserRating,
-            removeUserRating
+            removeUserRating,
+            bulkImportItems
         }}>
             {children}
         </UserListsContext.Provider>

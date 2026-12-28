@@ -1,14 +1,16 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserLists } from '@/lib/store/user-lists-store';
-import { User, LogIn, LogOut, Cloud, CloudCheck, Star, Bookmark, FolderHeart, ShieldCheck } from 'lucide-react';
+import { User, LogIn, LogOut, Cloud, CloudCheck, Star, Bookmark, FolderHeart, ShieldCheck, Upload } from 'lucide-react';
 import Link from 'next/link';
+import { ImdbImportModal } from '@/components/user/ImdbImportModal';
 
 export default function AccountPage() {
     const { user, profile, signOut, openAuthModal, isLoading } = useAuth();
     const { lists, isSyncing, syncWithCloud } = useUserLists();
+    const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
     const ratingsCount = lists.find(l => l.id === 'ratings')?.items.length || 0;
     const favouritesCount = lists.find(l => l.id === 'favourites')?.items.length || 0;
@@ -153,6 +155,29 @@ export default function AccountPage() {
                 </Link>
             </div>
 
+            {/* Import from IMDb */}
+            <div className="rounded-2xl border border-amber-500/20 bg-neutral-950 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                        <Upload size={20} />
+                    </div>
+                    <div>
+                        <h3 className="text-sm font-semibold text-white">Import from IMDb</h3>
+                        <p className="text-xs text-neutral-400">
+                            Upload an exported IMDb CSV to import Ratings, Watchlist, or custom lists—including Movies, Series, and Episodes with dates.
+                        </p>
+                    </div>
+                </div>
+
+                <button
+                    onClick={() => setIsImportModalOpen(true)}
+                    className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2 text-xs font-semibold text-black transition hover:brightness-110 active:scale-95 shrink-0"
+                >
+                    <Upload size={14} />
+                    Import CSV
+                </button>
+            </div>
+
             {/* Cloud Status / Sync Tool */}
             {user && (
                 <div className="rounded-2xl border border-white/10 bg-neutral-950 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -187,6 +212,12 @@ export default function AccountPage() {
                     </button>
                 </div>
             )}
+
+            <ImdbImportModal
+                isOpen={isImportModalOpen}
+                onClose={() => setIsImportModalOpen(false)}
+                defaultListId="ratings"
+            />
         </div>
     );
 }

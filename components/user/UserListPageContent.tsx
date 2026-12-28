@@ -10,10 +10,11 @@ import { ViewCycler } from './ViewCycler';
 import { MediaSwitch } from './MediaSwitch';
 import { FilterBar } from './FilterBar';
 import { SortMenu } from './SortMenu';
-import { Filter, GripHorizontal, Check, X as XIcon, MoreVertical, FolderInput, CopyPlus } from 'lucide-react';
+import { Filter, GripHorizontal, Check, X as XIcon, MoreVertical, FolderInput, CopyPlus, Upload } from 'lucide-react';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, rectSortingStrategy } from '@dnd-kit/sortable';
 import { SortableItem } from './SortableItem';
+import { ImdbImportModal } from './ImdbImportModal';
 
 interface UserListPageContentProps {
     listId: string;
@@ -24,6 +25,7 @@ export function UserListPageContent({ listId }: UserListPageContentProps) {
     const list = getList(listId);
     const [showFilters, setShowFilters] = useState(false);
     const [isReordering, setIsReordering] = useState(false);
+    const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
     const [menuState, setMenuState] = useState<{ id: number; top: number; left?: number; right?: number } | null>(null);
     const [mounted, setMounted] = useState(false);
@@ -143,6 +145,16 @@ export function UserListPageContent({ listId }: UserListPageContentProps) {
     return (
         <UserListLayout
             title={list.name}
+            actionButton={
+                <button
+                    onClick={() => setIsImportModalOpen(true)}
+                    className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm font-semibold text-amber-300 transition hover:bg-amber-500/20 active:scale-95"
+                >
+                    <Upload className="w-4 h-4" />
+                    <span className="hidden sm:inline">Import from IMDb</span>
+                    <span className="sm:hidden">Import</span>
+                </button>
+            }
         >
             {/* Controls */}
             <div className="flex flex-col gap-2 md:gap-4 mb-6">
@@ -320,6 +332,12 @@ export function UserListPageContent({ listId }: UserListPageContentProps) {
                 </>,
                 document.body
             )}
+
+            <ImdbImportModal
+                isOpen={isImportModalOpen}
+                onClose={() => setIsImportModalOpen(false)}
+                defaultListId={listId}
+            />
         </UserListLayout>
     );
 }
