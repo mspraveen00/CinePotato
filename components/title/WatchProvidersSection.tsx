@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { WatchProvidersData, WatchProviderItem } from '@/types/title';
 import { Tv, ExternalLink, Globe, ChevronDown } from 'lucide-react';
@@ -12,8 +12,8 @@ interface WatchProvidersSectionProps {
 }
 
 const COUNTRY_NAMES: Record<string, { name: string; flag: string }> = {
-    US: { name: 'United States', flag: '🇺🇸' },
     IN: { name: 'India', flag: '🇮🇳' },
+    US: { name: 'United States', flag: '🇺🇸' },
     GB: { name: 'United Kingdom', flag: '🇬🇧' },
     CA: { name: 'Canada', flag: '🇨🇦' },
     AU: { name: 'Australia', flag: '🇦🇺' },
@@ -31,7 +31,7 @@ const COUNTRY_NAMES: Record<string, { name: string; flag: string }> = {
     NZ: { name: 'New Zealand', flag: '🇳🇿' },
 };
 
-const PRIORITY_COUNTRIES = ['US', 'IN', 'GB', 'CA', 'AU', 'DE', 'FR', 'JP', 'BR', 'MX'];
+const PRIORITY_COUNTRIES = ['IN', 'US', 'GB', 'CA', 'AU', 'DE', 'FR', 'JP', 'BR', 'MX'];
 
 export default function WatchProvidersSection({ watchProviders, title }: WatchProvidersSectionProps) {
     const [isOpen, setIsOpen] = useState(false);
@@ -50,12 +50,18 @@ export default function WatchProvidersSection({ watchProviders, title }: WatchPr
     }, [watchProviders]);
 
     const initialCountry = useMemo(() => {
-        if (availableCountries.includes('US')) return 'US';
         if (availableCountries.includes('IN')) return 'IN';
-        return availableCountries[0] || 'US';
+        if (availableCountries.includes('US')) return 'US';
+        return availableCountries[0] || 'IN';
     }, [availableCountries]);
 
     const [selectedCountry, setSelectedCountry] = useState<string>(initialCountry);
+
+    useEffect(() => {
+        if (!availableCountries.includes(selectedCountry)) {
+            setSelectedCountry(initialCountry);
+        }
+    }, [availableCountries, initialCountry, selectedCountry]);
 
     if (availableCountries.length === 0) return null;
 

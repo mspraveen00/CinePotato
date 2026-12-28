@@ -4,16 +4,26 @@ import * as React from "react"
 import { MediaSwitcher } from "./MediaSwitcher"
 import { ContentShelf } from "./ContentShelf"
 import { LetterboxdSection } from "./LetterboxdSection"
+import { LatestTrailers } from "./LatestTrailers"
 import { ShelfType, ShelfConfig, ExploreItem } from "@/lib/constants/explore"
+import { TrailerItem } from "@/types/trailers"
 import { useSearchParams, useRouter, usePathname } from "next/navigation"
 
 interface ExploreFeedProps {
     movies: (ShelfConfig & { items: ExploreItem[] })[]
     tv: (ShelfConfig & { items: ExploreItem[] })[]
     games: (ShelfConfig & { items: ExploreItem[] })[]
+    initialMovieTrailers?: TrailerItem[]
+    initialTVTrailers?: TrailerItem[]
 }
 
-export function ExploreFeed({ movies, tv, games }: ExploreFeedProps) {
+export function ExploreFeed({
+    movies,
+    tv,
+    games,
+    initialMovieTrailers = [],
+    initialTVTrailers = []
+}: ExploreFeedProps) {
     const searchParams = useSearchParams()
     const router = useRouter()
     const pathname = usePathname()
@@ -40,12 +50,6 @@ export function ExploreFeed({ movies, tv, games }: ExploreFeedProps) {
 
             <div className="flex flex-col gap-2">
                 {currentData.map((shelf, index) => {
-                    // Logic to insert Letterboxd section for movies
-                    // It should probably go after "Anticipated Movies" or similar, 
-                    // Prompts says "Special Movies Section (Non-Shelf)... Include a distinct link section"
-                    // Doesn't strictly specify position, but commonly it fits between shelves.
-                    // Let's place it after the 2nd shelf (Anticipated) for movies.
-
                     return (
                         <React.Fragment key={shelf.id}>
                             <ContentShelf
@@ -55,6 +59,17 @@ export function ExploreFeed({ movies, tv, games }: ExploreFeedProps) {
                                 mediaType={activeType}
                             />
 
+                            {/* Latest Movie Trailers on Movies page */}
+                            {activeType === "movies" && index === 0 && (
+                                <LatestTrailers mediaType="movie" initialTrailers={initialMovieTrailers} />
+                            )}
+
+                            {/* Latest Series Trailers on TV Series page */}
+                            {activeType === "tv" && index === 0 && (
+                                <LatestTrailers mediaType="tv" initialTrailers={initialTVTrailers} />
+                            )}
+
+                            {/* Letterboxd Section on Movies page after Anticipated Movies */}
                             {activeType === "movies" && index === 1 && (
                                 <LetterboxdSection />
                             )}
