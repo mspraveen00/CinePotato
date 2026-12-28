@@ -2,6 +2,7 @@ import { fetchTMDB } from '@/lib/api/tmdb';
 import { fetchOMDb } from '@/lib/api/omdb';
 import { TitleDetail, CastMember, CrewMember, OMDbRatings, TrailerVideo, CollectionInfo, WatchProvidersData, WatchProvidersByCountry, WatchProviderItem, RecommendationItem, KeywordItem } from '@/types/title';
 import { generateMockDetail, generateMockItems } from '@/lib/mock-data';
+import { mapTMDBVideos, mapTMDBMediaImages } from '@/lib/utils/tmdb-media';
 
 interface TMDBMovie {
     id: number;
@@ -316,31 +317,10 @@ export async function getMovieDetail(id: string): Promise<TitleDetail | null> {
             }
         }
 
-        // 7. Trailer Logic — prioritize official YouTube trailers, then teasers, then clips
-        const trailerTypeOrder = ['Trailer', 'Teaser', 'Clip', 'Featurette', 'Behind the Scenes'];
-        const trailers: TrailerVideo[] = (movie.videos?.results || [])
-            .filter(v => v.site === 'YouTube')
-            .sort((a, b) => {
-                // Official first
-                if (a.official !== b.official) return a.official ? -1 : 1;
-                // Then by type priority
-                const aIdx = trailerTypeOrder.indexOf(a.type);
-                const bIdx = trailerTypeOrder.indexOf(b.type);
-                const aPriority = aIdx === -1 ? 999 : aIdx;
-                const bPriority = bIdx === -1 ? 999 : bIdx;
-                if (aPriority !== bPriority) return aPriority - bPriority;
-                // Newer first
-                return new Date(b.published_at).getTime() - new Date(a.published_at).getTime();
-            })
-            .slice(0, 5)
-            .map(v => ({
-                id: v.id,
-                key: v.key,
-                name: v.name,
-                site: v.site,
-                type: v.type,
-                official: v.official,
-            }));
+        // 7. Trailer & Media Videos Logic — prioritize official YouTube trailers, then teasers, then clips
+        const allVideos = mapTMDBVideos(movie.videos?.results);
+        const trailers: TrailerVideo[] = allVideos.slice(0, 5);
+        const mediaImages = mapTMDBMediaImages(movie.images, movie.original_language);
 
         // 8. Certification Logic — get US rating, fallback to IN, then GB
         let certification: string | undefined;
@@ -489,6 +469,8 @@ export async function getMovieDetail(id: string): Promise<TitleDetail | null> {
             watchProviders,
             recommendations: recommendations.length > 0 ? recommendations : undefined,
             keywords: keywords.length > 0 ? keywords : undefined,
+            videos: allVideos.length > 0 ? allVideos : undefined,
+            mediaImages,
         };
 
     } catch (error) {

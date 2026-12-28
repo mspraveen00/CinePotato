@@ -10,21 +10,22 @@ interface TrailerModalProps {
     onClose: () => void;
     trailers: TrailerVideo[];
     title: string;
+    initialIndex?: number;
 }
 
-export default function TrailerModal({ isOpen, onClose, trailers, title }: TrailerModalProps) {
-    const [activeIndex, setActiveIndex] = useState(0);
+export default function TrailerModal({ isOpen, onClose, trailers, title, initialIndex = 0 }: TrailerModalProps) {
+    const [activeIndex, setActiveIndex] = useState(initialIndex);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
     const activeTrailer = trailers[activeIndex];
 
-    // Reset to first trailer when modal opens
+    // Sync to initialIndex when modal opens
     useEffect(() => {
         if (isOpen) {
-            setActiveIndex(0);
+            setActiveIndex(Math.min(Math.max(initialIndex, 0), Math.max(trailers.length - 1, 0)));
             setIsDropdownOpen(false);
         }
-    }, [isOpen]);
+    }, [isOpen, initialIndex, trailers.length]);
 
     // Close on Escape key
     useEffect(() => {

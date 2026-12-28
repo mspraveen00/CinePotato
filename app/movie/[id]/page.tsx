@@ -7,6 +7,7 @@ import CollectionSection from '@/components/title/CollectionSection';
 import KeywordsList from '@/components/title/KeywordsList';
 import WatchProvidersSection from '@/components/title/WatchProvidersSection';
 import RecommendationsSection from '@/components/title/RecommendationsSection';
+import MediaSection from '@/components/title/MediaSection';
 
 export const revalidate = 3600; // Cache for 1 hour
 
@@ -151,6 +152,13 @@ export default async function MoviePage({
                                 </div>
                             </section>
                         )}
+
+                        {/* Media (Videos & Images) */}
+                        <MediaSection
+                            title={titleDetail.title}
+                            videos={titleDetail.videos}
+                            mediaImages={titleDetail.mediaImages}
+                        />
 
                         {/* Where to Watch (Collapsible Dropdown) */}
                         {titleDetail.watchProviders && (

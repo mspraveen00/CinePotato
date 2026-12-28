@@ -2,6 +2,7 @@ import { fetchTMDB } from '@/lib/api/tmdb';
 import { fetchOMDb } from '@/lib/api/omdb';
 import { TitleDetail, EpisodeDetail, CastMember, CrewMember, OMDbRatings, TrailerVideo, WatchProvidersData, WatchProvidersByCountry, WatchProviderItem, RecommendationItem, KeywordItem } from '@/types/title';
 import { generateMockTVDetail, generateMockItems } from '@/lib/mock-data';
+import { mapTMDBVideos, mapTMDBMediaImages } from '@/lib/utils/tmdb-media';
 
 interface TMDBTVShow {
     id: number;
@@ -351,28 +352,10 @@ export async function getTVDetail(id: string): Promise<TitleDetail | null> {
             }
         }
 
-        // Trailer Logic — prioritize official YouTube trailers
-        const trailerTypeOrder = ['Trailer', 'Teaser', 'Clip', 'Featurette', 'Behind the Scenes'];
-        const trailers: TrailerVideo[] = (tv.videos?.results || [])
-            .filter(v => v.site === 'YouTube')
-            .sort((a, b) => {
-                if (a.official !== b.official) return a.official ? -1 : 1;
-                const aIdx = trailerTypeOrder.indexOf(a.type);
-                const bIdx = trailerTypeOrder.indexOf(b.type);
-                const aPriority = aIdx === -1 ? 999 : aIdx;
-                const bPriority = bIdx === -1 ? 999 : bIdx;
-                if (aPriority !== bPriority) return aPriority - bPriority;
-                return new Date(b.published_at).getTime() - new Date(a.published_at).getTime();
-            })
-            .slice(0, 5)
-            .map(v => ({
-                id: v.id,
-                key: v.key,
-                name: v.name,
-                site: v.site,
-                type: v.type,
-                official: v.official,
-            }));
+        // Trailer & Media Videos Logic — prioritize official YouTube trailers
+        const allVideos = mapTMDBVideos(tv.videos?.results);
+        const trailers: TrailerVideo[] = allVideos.slice(0, 5);
+        const mediaImages = mapTMDBMediaImages(tv.images, tv.original_language);
 
         // Certification Logic — TV uses content_ratings endpoint
         let certification: string | undefined;
@@ -473,6 +456,8 @@ export async function getTVDetail(id: string): Promise<TitleDetail | null> {
             watchProviders,
             recommendations: recommendations.length > 0 ? recommendations : undefined,
             keywords: keywords.length > 0 ? keywords : undefined,
+            videos: allVideos.length > 0 ? allVideos : undefined,
+            mediaImages,
         };
 
     } catch (error) {

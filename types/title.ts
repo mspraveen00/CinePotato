@@ -73,6 +73,21 @@ export interface TrailerVideo {
     site: string; // "YouTube" etc.
     type: string; // "Trailer", "Teaser", "Clip", etc.
     official: boolean;
+    publishedAt?: string;
+}
+
+export interface MediaImage {
+    url: string;
+    aspectRatio: number;
+    width: number;
+    height: number;
+    language: string | null;
+}
+
+export interface MediaImages {
+    backdrops: MediaImage[];
+    posters: MediaImage[];
+    logos: MediaImage[];
 }
 
 export interface CollectionInfo {
@@ -161,6 +176,9 @@ export interface TitleDetail {
     watchProviders?: WatchProvidersData;
     recommendations?: RecommendationItem[];
     keywords?: KeywordItem[];
+    // Media section additions
+    videos?: TrailerVideo[];
+    mediaImages?: MediaImages;
     // Episode additions
     episodeNumber?: number;
     seasonNumber?: number;
