@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
         if (section === 'popular') {
             const popularTab: PopularTab = VALID_POPULAR_TABS.includes(tab as PopularTab)
                 ? (tab as PopularTab)
-                : 'streaming';
+                : 'in_theaters';
             const items = await getTMDBWhatsPopular(popularTab);
             return NextResponse.json(items, {
                 headers: {

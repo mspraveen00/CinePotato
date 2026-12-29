@@ -31,10 +31,10 @@ const TRENDING_TABS: ShelfTabOption[] = [
 ]
 
 const POPULAR_TABS: ShelfTabOption[] = [
+    { key: "in_theaters", label: "In Theaters" },
     { key: "streaming", label: "Streaming" },
     { key: "on_tv", label: "On TV" },
     { key: "for_rent", label: "For Rent" },
-    { key: "in_theaters", label: "In Theaters" },
 ]
 
 interface ExploreFeedProps {
@@ -117,7 +117,7 @@ export function ExploreFeed({
                         title="What's Popular"
                         initialItems={initialPopularAll}
                         tabs={POPULAR_TABS}
-                        initialTab="streaming"
+                        initialTab="in_theaters"
                     />
                 </div>
             ) : (

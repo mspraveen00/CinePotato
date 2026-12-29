@@ -44,7 +44,7 @@ export default async function ExplorePage() {
         getLatestTrailers('popular', 'tv'),
         getLatestTrailers('popular', 'all'),
         getTMDBTrendingAll('day'),
-        getTMDBWhatsPopular('streaming'),
+        getTMDBWhatsPopular('in_theaters'),
         getRecentTheatricalReleases({
             language: 'all',
             limit: 20,

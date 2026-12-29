@@ -239,14 +239,18 @@ export function LatestTrailers({
                     {/* Scrolling Track */}
                     <div
                         ref={scrollContainerRef}
-                        className="flex gap-4 md:gap-5 overflow-x-auto px-4 md:px-8 py-2 snap-x snap-mandatory scroll-smooth scrollbar-none"
+                        className="flex gap-4 md:gap-5 overflow-x-auto py-2 snap-x snap-mandatory scroll-smooth scroll-pl-4 md:scroll-pl-8"
                     >
                         {isLoading ? (
                             // Loading Skeletons
                             Array.from({ length: 5 }).map((_, i) => (
                                 <div
                                     key={i}
-                                    className="w-[280px] md:w-[330px] flex-shrink-0 flex flex-col gap-3 animate-pulse"
+                                    className={cn(
+                                        'w-[280px] md:w-[330px] flex-shrink-0 flex flex-col gap-3 animate-pulse',
+                                        i === 0 && 'ml-4 md:ml-8',
+                                        i === 4 && 'mr-4 md:mr-8'
+                                    )}
                                 >
                                     <div className="aspect-[16/9] w-full rounded-xl bg-neutral-800/60 border border-neutral-800" />
                                     <div className="h-4 w-3/4 mx-auto rounded bg-neutral-800" />
@@ -254,13 +258,17 @@ export function LatestTrailers({
                                 </div>
                             ))
                         ) : currentItems.length > 0 ? (
-                            currentItems.map((item) => {
+                            currentItems.map((item, index) => {
                                 const itemKey = `${item.mediaType}-${item.id}`;
                                 return (
                                 <div
                                     key={itemKey}
                                     onMouseEnter={() => setHoveredTrailer(item)}
-                                    className="snap-start w-[280px] md:w-[330px] flex-shrink-0 flex flex-col group/card cursor-pointer"
+                                    className={cn(
+                                        'snap-start w-[280px] md:w-[330px] flex-shrink-0 flex flex-col group/card cursor-pointer',
+                                        index === 0 && 'ml-4 md:ml-8',
+                                        index === currentItems.length - 1 && 'mr-4 md:mr-8'
+                                    )}
                                     onClick={() => handlePlayTrailer(item)}
                                 >
                                     {/* Thumbnail Container */}
@@ -275,9 +283,9 @@ export function LatestTrailers({
                                         {/* Subtle Dark Vignette Overlay */}
                                         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/30 group-hover/card:from-black/50 transition-colors" />
 
-                                        {/* Centered Circular Play Button */}
-                                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                            <div className="w-13 h-13 md:w-15 md:h-15 rounded-full bg-black/60 backdrop-blur-md border border-white/20 flex items-center justify-center text-white transition-all duration-300 group-hover/card:scale-110 group-hover/card:bg-white group-hover/card:text-black group-hover/card:border-white shadow-2xl">
+                                        {/* Centered Circular Play Button (visible on hover) */}
+                                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-0 group-hover/card:opacity-100 transition-opacity duration-300">
+                                            <div className="w-13 h-13 md:w-15 md:h-15 rounded-full bg-white text-black border border-white flex items-center justify-center transition-transform duration-300 scale-90 group-hover/card:scale-100 shadow-2xl">
                                                 <Play size={22} className="fill-current translate-x-0.5" />
                                             </div>
                                         </div>
