@@ -9,6 +9,10 @@ import {
     getTMDBTrendingAll,
     getTMDBWhatsPopular,
 } from "@/lib/services/explore-home-service"
+import {
+    getRecentTheatricalReleases,
+    getTheatricalCountries,
+} from "@/lib/services/in-theaters-service"
 
 export default async function ExplorePage() {
     // Fetch data for all shelves, mixed TMDB home sections, and latest trailers in parallel
@@ -21,6 +25,8 @@ export default async function ExplorePage() {
         initialAllTrailers,
         initialTrendingAll,
         initialPopularAll,
+        initialInTheaters,
+        theatricalCountries,
     ] = await Promise.all([
         Promise.all(MOVIE_SHELVES.map(async shelf => ({
             ...shelf,
@@ -39,6 +45,11 @@ export default async function ExplorePage() {
         getLatestTrailers('popular', 'all'),
         getTMDBTrendingAll('day'),
         getTMDBWhatsPopular('streaming'),
+        getRecentTheatricalReleases({
+            language: 'all',
+            limit: 20,
+        }),
+        getTheatricalCountries(),
     ]);
 
     return (
@@ -53,6 +64,8 @@ export default async function ExplorePage() {
                     initialAllTrailers={initialAllTrailers}
                     initialTrendingAll={initialTrendingAll}
                     initialPopularAll={initialPopularAll}
+                    initialInTheaters={initialInTheaters}
+                    theatricalCountries={theatricalCountries}
                 />
             </React.Suspense>
         </div>

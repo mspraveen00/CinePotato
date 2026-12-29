@@ -6,6 +6,11 @@ import { ContentShelf } from "./ContentShelf"
 import { TMDBHomeShelf, ShelfTabOption } from "./TMDBHomeShelf"
 import { LetterboxdSection } from "./LetterboxdSection"
 import { LatestTrailers } from "./LatestTrailers"
+import { InTheatersShelf } from "./InTheatersShelf"
+import {
+    TheatricalCountryOption,
+    TheatricalMovie,
+} from "@/lib/constants/theaters"
 import {
     ExploreTab,
     ShelfType,
@@ -41,6 +46,8 @@ interface ExploreFeedProps {
     initialAllTrailers?: TrailerItem[]
     initialTrendingAll?: MixedExploreItem[]
     initialPopularAll?: MixedExploreItem[]
+    initialInTheaters?: TheatricalMovie[]
+    theatricalCountries?: TheatricalCountryOption[]
 }
 
 export function ExploreFeed({
@@ -52,6 +59,8 @@ export function ExploreFeed({
     initialAllTrailers = [],
     initialTrendingAll = [],
     initialPopularAll = [],
+    initialInTheaters = [],
+    theatricalCountries = [],
 }: ExploreFeedProps) {
     const searchParams = useSearchParams()
     const router = useRouter()
@@ -91,6 +100,12 @@ export function ExploreFeed({
                         initialTab="day"
                     />
 
+                    <InTheatersShelf
+                        initialItems={initialInTheaters}
+                        countries={theatricalCountries}
+                        layoutIdPrefix="inTheaters-all"
+                    />
+
                     <LatestTrailers
                         key="all-trailers"
                         mediaType="all"
@@ -117,13 +132,20 @@ export function ExploreFeed({
                                     mediaType={activeType as ShelfType}
                                 />
 
-                                {/* Latest Movie Trailers on Movies page */}
+                                {/* Latest Movie Trailers & In Theaters on Movies page */}
                                 {activeType === "movies" && index === 0 && (
-                                    <LatestTrailers
-                                        key="movie-trailers"
-                                        mediaType="movie"
-                                        initialTrailers={initialMovieTrailers}
-                                    />
+                                    <>
+                                        <InTheatersShelf
+                                            initialItems={initialInTheaters}
+                                            countries={theatricalCountries}
+                                            layoutIdPrefix="inTheaters-movies"
+                                        />
+                                        <LatestTrailers
+                                            key="movie-trailers"
+                                            mediaType="movie"
+                                            initialTrailers={initialMovieTrailers}
+                                        />
+                                    </>
                                 )}
 
                                 {/* Latest Series Trailers on TV Series page */}
